@@ -310,7 +310,7 @@ async def seed_daily_meals(user_id: str, daily_cal: int, protein: int, carb: int
             "status": "pending", "delivery_status": "preparing",
             "ingredients": ["Yulaf yarması — 80q", "Süd — 200ml", "Çiyələk — 100q", "Bal — 15ml", "Chia toxumu — 10q"],
             "allergens": ["Süd məhsulu var", "Qluten var"],
-            "image": None,
+            "image": "https://images.pexels.com/photos/4736807/pexels-photo-4736807.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         },
         {
             "id": str(uuid.uuid4()), "user_id": user_id, "date": date,
@@ -320,7 +320,7 @@ async def seed_daily_meals(user_id: str, daily_cal: int, protein: int, carb: int
             "status": "pending", "delivery_status": "pending",
             "ingredients": ["Toyuq döşü — 180q", "Quinoa — 100q", "Salat yarpağı — 50q", "Pomidor — 80q", "Zeytun yağı — 15ml"],
             "allergens": [],
-            "image": None,
+            "image": "https://images.pexels.com/photos/2741448/pexels-photo-2741448.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         },
         {
             "id": str(uuid.uuid4()), "user_id": user_id, "date": date,
@@ -330,7 +330,7 @@ async def seed_daily_meals(user_id: str, daily_cal: int, protein: int, carb: int
             "status": "pending", "delivery_status": "pending",
             "ingredients": ["Somon filesi — 200q", "Brokoli — 100q", "Havuc — 80q", "Zeytun yağı — 10ml", "Limon — 1 dilim"],
             "allergens": ["Dəniz məhsulu var"],
-            "image": None,
+            "image": "https://images.pexels.com/photos/3763847/pexels-photo-3763847.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
         }
     ]
     await db.meals.insert_many(meals)
