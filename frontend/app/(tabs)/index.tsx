@@ -1,95 +1,109 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, FlatList, RefreshControl, Dimensions, Modal, TextInput, Image, Animated, Platform, KeyboardAvoidingView, PanResponder } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, FlatList, RefreshControl, Dimensions, Modal, TextInput, Image, Platform, KeyboardAvoidingView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
-import { Colors, Spacing, Radius } from '../../src/utils/theme';
+import Animated, { 
+  FadeIn, FadeInDown, FadeInUp, FadeOut, 
+  useSharedValue, useAnimatedStyle, withSpring, withTiming,
+  interpolate, Extrapolation, runOnJS
+} from 'react-native-reanimated';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Colors, Spacing, Radius, Shadows } from '../../src/utils/theme';
 import { api } from '../../src/utils/api';
 
 const { width: SW, height: SH } = Dimensions.get('window');
+const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
 const storyData = [
-  { id: 'today', label: 'Bu gün', image: 'https://images.unsplash.com/photo-1490645935967-10de6ba17061?w=200', color: '#C5E84D', content: 'Bu gün 1.340 kkal istehlak etdiniz, 6.240 addım atdınız və 3 stəkan su içdiniz. Gün hələ bitməyib!' },
-  { id: 'delivery', label: 'Çatdırılma', image: 'https://images.unsplash.com/photo-1526367790999-0150786686a2?w=200', color: '#3B82F6', content: 'Nahar yeməyiniz yola düşdü! Toyuq döşü quinoa salatı ilə — çatdırılma vaxtı: 12:30' },
-  { id: 'dietitian', label: 'Dietoloq', image: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=200', color: '#10B981', content: 'Dr. Aytən: "Bu həftə zülal hədəfinizin 85%-nə çatdınız. Əla nəticədir! Karbohidratları bir az azaltmağı tövsiyə edirəm."' },
-  { id: 'trainer', label: 'Trener', image: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=200', color: '#F59E0B', content: 'Trener Orxan bu günün proqramını hazırladı: Yuxarı bədən gücü — 45 dəqiqə. Hazırsınız?' },
-  { id: 'psychologist', label: 'Psixoloq', image: 'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?w=200', color: '#8B5CF6', content: 'Psixoloq Leyla ilə həftəlik görüşünüz: Cümə saat 15:00. Özünüzü necə hiss etdiyinizi paylaşmağa hazır olun.' },
-  { id: 'news', label: 'Yeniliklər', image: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=200', color: '#EF4444', content: 'Yeni yaz menyusu hazırdır! 14 yeni sağlam resept əlavə olundu. Mövsümi meyvə-tərəvəzlərdən hazırlanmışdır.' },
-  { id: 'tip', label: 'İpucu', image: 'https://images.unsplash.com/photo-1505576399279-0d4f91717561?w=200', color: '#10B981', content: 'Bu günün ipucu: Səhər yeməyini ilk 30 dəqiqə ərzində yeyin. Kortizol hormonu yüksəlməsin.' },
-  { id: 'challenge', label: 'Çağırış', image: 'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=200', color: '#F59E0B', content: 'Bu həftənin çağırışı: 7 gün ardıcıl su hədəfinizə çatın! 2.847 üzv iştirak edir. 3/5 tamamladınız!' },
+  { id: 'today', label: 'Bu gün', image: 'https://images.unsplash.com/photo-1490645935967-10de6ba17061?w=200', color: '#C5E84D', gradient: ['#C5E84D', '#A8CC2A'], content: 'Bu gün 1.340 kkal istehlak etdiniz, 6.240 addım atdınız və 3 stəkan su içdiniz. Gün hələ bitməyib!' },
+  { id: 'delivery', label: 'Çatdırılma', image: 'https://images.unsplash.com/photo-1526367790999-0150786686a2?w=200', color: '#3B82F6', gradient: ['#3B82F6', '#2563EB'], content: 'Nahar yeməyiniz yola düşdü! Toyuq döşü quinoa salatı ilə — çatdırılma vaxtı: 12:30' },
+  { id: 'dietitian', label: 'Dietoloq', image: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=200', color: '#10B981', gradient: ['#10B981', '#059669'], content: 'Dr. Aytən: "Bu həftə zülal hədəfinizin 85%-nə çatdınız. Əla nəticədir!"' },
+  { id: 'trainer', label: 'Trener', image: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=200', color: '#F59E0B', gradient: ['#F59E0B', '#D97706'], content: 'Trener Orxan bu günün proqramını hazırladı: Yuxarı bədən gücü — 45 dəqiqə.' },
+  { id: 'tip', label: 'İpucu', image: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=200', color: '#8B5CF6', gradient: ['#8B5CF6', '#7C3AED'], content: 'Səhər yeməyini ilk 30 dəqiqə ərzində yeyin. Kortizol hormonu yüksəlməsin.' },
 ];
 
-// Animated Story Ring Component
-function AnimatedStoryRing({ color, isLoading, children }: { color: string; isLoading: boolean; children: React.ReactNode }) {
-  const animValue = useRef(new Animated.Value(0)).current;
-  
-  useEffect(() => {
-    if (isLoading) {
-      animValue.setValue(0);
-      Animated.timing(animValue, {
-        toValue: 1,
-        duration: 1500,
-        useNativeDriver: false,
-      }).start();
-    }
-  }, [isLoading]);
-
-  const ringSize = 68;
-  const strokeWidth = 3;
-  const radius = (ringSize - strokeWidth) / 2;
-  const circumference = 2 * Math.PI * radius;
-
-  const strokeDashoffset = animValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: [circumference, 0],
-  });
-
-  return (
-    <View style={{ width: ringSize, height: ringSize, justifyContent: 'center', alignItems: 'center' }}>
-      <Svg width={ringSize} height={ringSize} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
-        <Circle
-          cx={ringSize / 2}
-          cy={ringSize / 2}
-          r={radius}
-          stroke="rgba(200,200,200,0.3)"
-          strokeWidth={strokeWidth}
-          fill="none"
-        />
-      </Svg>
-      <Animated.View style={{ position: 'absolute' }}>
-        <Svg width={ringSize} height={ringSize} style={{ transform: [{ rotate: '-90deg' }] }}>
-          <AnimatedCircle
-            cx={ringSize / 2}
-            cy={ringSize / 2}
-            r={radius}
-            stroke={color}
-            strokeWidth={strokeWidth}
-            fill="none"
-            strokeDasharray={`${circumference}`}
-            strokeDashoffset={isLoading ? strokeDashoffset : 0}
-            strokeLinecap="round"
-          />
-        </Svg>
-      </Animated.View>
-      {children}
-    </View>
-  );
-}
-
-// Create AnimatedCircle
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-
-function ProgressRing({ size, strokeWidth, progress, color, bgColor }: { size: number; strokeWidth: number; progress: number; color: string; bgColor: string }) {
+// Animated Progress Ring with gradient
+function GradientRing({ size, strokeWidth, progress, colors }: { size: number; strokeWidth: number; progress: number; colors: string[] }) {
   const r = (size - strokeWidth) / 2;
   const circ = 2 * Math.PI * r;
   const offset = circ - (Math.min(progress, 1) * circ);
   return (
     <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
-      <Circle cx={size/2} cy={size/2} r={r} stroke={bgColor} strokeWidth={strokeWidth} fill="none" />
-      <Circle cx={size/2} cy={size/2} r={r} stroke={color} strokeWidth={strokeWidth} fill="none" strokeDasharray={`${circ}`} strokeDashoffset={offset} strokeLinecap="round" />
+      <Defs>
+        <LinearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <Stop offset="0%" stopColor={colors[0]} />
+          <Stop offset="100%" stopColor={colors[1]} />
+        </LinearGradient>
+      </Defs>
+      <Circle cx={size/2} cy={size/2} r={r} stroke="#F3F4F6" strokeWidth={strokeWidth} fill="none" />
+      <Circle cx={size/2} cy={size/2} r={r} stroke="url(#grad)" strokeWidth={strokeWidth} fill="none" strokeDasharray={`${circ}`} strokeDashoffset={offset} strokeLinecap="round" />
     </Svg>
+  );
+}
+
+// Quick Action Button
+function QuickAction({ icon, label, color, onPress, delay }: { icon: string; label: string; color: string; onPress: () => void; delay: number }) {
+  return (
+    <Animated.View entering={FadeInUp.delay(delay).springify()}>
+      <TouchableOpacity style={[s.quickAction, { backgroundColor: color + '15' }]} onPress={onPress} activeOpacity={0.7}>
+        <View style={[s.quickActionIcon, { backgroundColor: color }]}>
+          <Ionicons name={icon as any} size={20} color="#FFF" />
+        </View>
+        <Text style={s.quickActionLabel}>{label}</Text>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+}
+
+// Animated Story Item
+function StoryItem({ item, index, onPress, isLoading }: { item: any; index: number; onPress: () => void; isLoading: boolean }) {
+  const scale = useSharedValue(1);
+  const ringProgress = useSharedValue(0);
+
+  useEffect(() => {
+    if (isLoading) {
+      ringProgress.value = 0;
+      ringProgress.value = withTiming(1, { duration: 1200 });
+    }
+  }, [isLoading]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  const ringSize = 72;
+  const strokeW = 3;
+  const r = (ringSize - strokeW) / 2;
+  const circ = 2 * Math.PI * r;
+
+  return (
+    <Animated.View entering={FadeInDown.delay(index * 80).springify()}>
+      <AnimatedTouchable 
+        style={[s.storyItem, animatedStyle]} 
+        onPress={onPress}
+        onPressIn={() => { scale.value = withSpring(0.95); }}
+        onPressOut={() => { scale.value = withSpring(1); }}
+        activeOpacity={1}
+      >
+        <View style={s.storyRingWrap}>
+          <Svg width={ringSize} height={ringSize} style={[StyleSheet.absoluteFill, { transform: [{ rotate: '-90deg' }] }]}>
+            <Defs>
+              <LinearGradient id={`storyGrad${index}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                <Stop offset="0%" stopColor={item.gradient[0]} />
+                <Stop offset="100%" stopColor={item.gradient[1]} />
+              </LinearGradient>
+            </Defs>
+            <Circle cx={ringSize/2} cy={ringSize/2} r={r} stroke="#E5E7EB" strokeWidth={strokeW} fill="none" />
+            <Circle cx={ringSize/2} cy={ringSize/2} r={r} stroke={`url(#storyGrad${index})`} strokeWidth={strokeW} fill="none" strokeDasharray={`${circ}`} strokeDashoffset={0} strokeLinecap="round" />
+          </Svg>
+          <Image source={{ uri: item.image }} style={s.storyImage} />
+        </View>
+        <Text style={s.storyLabel} numberOfLines={1}>{item.label}</Text>
+      </AnimatedTouchable>
+    </Animated.View>
   );
 }
 
@@ -97,6 +111,7 @@ function getGreeting() {
   const h = new Date().getHours();
   return h < 12 ? 'Sabahınız xeyir' : h < 17 ? 'Günortanız xeyir' : 'Axşamınız xeyir';
 }
+
 const dayNames = ['Bazar', 'Baz.e.', 'Ç.axş.', 'Çərş.', 'C.axş.', 'Cümə', 'Şənbə'];
 const monthNames = ['Yanvar','Fevral','Mart','Aprel','May','İyun','İyul','Avqust','Sentyabr','Oktyabr','Noyabr','Dekabr'];
 
@@ -112,59 +127,9 @@ export default function DashboardScreen() {
   const [activeStory, setActiveStory] = useState(0);
   const [weightModal, setWeightModal] = useState(false);
   const [weightInput, setWeightInput] = useState('');
-  const storyProgress = useRef(new Animated.Value(0)).current;
+  const storyProgress = useSharedValue(0);
   const storyTimer = useRef<any>(null);
-  const storyTranslateY = useRef(new Animated.Value(0)).current;
-  const storyOpacity = useRef(new Animated.Value(1)).current;
-
-  // Pan responder for swipe up to close
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_, gestureState) => {
-        return gestureState.dy < -10 && Math.abs(gestureState.dy) > Math.abs(gestureState.dx);
-      },
-      onPanResponderMove: (_, gestureState) => {
-        if (gestureState.dy < 0) {
-          storyTranslateY.setValue(gestureState.dy);
-          storyOpacity.setValue(1 + gestureState.dy / 300);
-        }
-      },
-      onPanResponderRelease: (_, gestureState) => {
-        if (gestureState.dy < -100) {
-          // Swipe up detected - close with animation
-          Animated.parallel([
-            Animated.timing(storyTranslateY, {
-              toValue: -SH,
-              duration: 250,
-              useNativeDriver: true,
-            }),
-            Animated.timing(storyOpacity, {
-              toValue: 0,
-              duration: 250,
-              useNativeDriver: true,
-            }),
-          ]).start(() => {
-            closeStory();
-            storyTranslateY.setValue(0);
-            storyOpacity.setValue(1);
-          });
-        } else {
-          // Reset position
-          Animated.parallel([
-            Animated.spring(storyTranslateY, {
-              toValue: 0,
-              useNativeDriver: true,
-            }),
-            Animated.spring(storyOpacity, {
-              toValue: 1,
-              useNativeDriver: true,
-            }),
-          ]).start();
-        }
-      },
-    })
-  ).current;
+  const storyTranslateY = useSharedValue(0);
 
   const loadData = useCallback(async () => {
     setStoriesLoading(true);
@@ -173,8 +138,7 @@ export default function DashboardScreen() {
       setDaily(d); setMeals(m); setProfile(p);
       setWaterGlasses(Math.floor(d.water_glasses || 0));
     } catch {}
-    // Keep loading animation visible for a moment
-    setTimeout(() => setStoriesLoading(false), 1500);
+    setTimeout(() => setStoriesLoading(false), 1200);
   }, []);
 
   useEffect(() => { loadData(); }, []);
@@ -193,17 +157,16 @@ export default function DashboardScreen() {
 
   function openStory(idx: number) {
     setActiveStory(idx);
-    storyTranslateY.setValue(0);
-    storyOpacity.setValue(1);
+    storyTranslateY.value = 0;
     setStoryVisible(true);
     startStoryTimer();
     if (Platform.OS === 'ios') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   }
 
   function startStoryTimer() {
-    storyProgress.setValue(0);
+    storyProgress.value = 0;
     if (storyTimer.current) clearTimeout(storyTimer.current);
-    Animated.timing(storyProgress, { toValue: 1, duration: 10000, useNativeDriver: false }).start();
+    storyProgress.value = withTiming(1, { duration: 8000 });
     storyTimer.current = setTimeout(() => {
       if (activeStory < storyData.length - 1) {
         setActiveStory(prev => prev + 1);
@@ -211,12 +174,12 @@ export default function DashboardScreen() {
       } else {
         closeStory();
       }
-    }, 10000);
+    }, 8000);
   }
 
   function closeStory() {
     if (storyTimer.current) clearTimeout(storyTimer.current);
-    storyProgress.setValue(0);
+    storyProgress.value = 0;
     setStoryVisible(false);
   }
 
@@ -236,6 +199,31 @@ export default function DashboardScreen() {
     }
   }
 
+  // Swipe gesture for story
+  const swipeGesture = Gesture.Pan()
+    .onUpdate((e) => {
+      if (e.translationY < 0) {
+        storyTranslateY.value = e.translationY;
+      }
+    })
+    .onEnd((e) => {
+      if (e.translationY < -100) {
+        storyTranslateY.value = withTiming(-SH, { duration: 200 });
+        runOnJS(closeStory)();
+      } else {
+        storyTranslateY.value = withSpring(0);
+      }
+    });
+
+  const storyAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: storyTranslateY.value }],
+    opacity: interpolate(storyTranslateY.value, [-200, 0], [0.5, 1], Extrapolation.CLAMP),
+  }));
+
+  const storyProgressStyle = useAnimatedStyle(() => ({
+    width: `${storyProgress.value * 100}%`,
+  }));
+
   async function saveWeight() {
     const w = parseFloat(weightInput);
     if (isNaN(w) || w < 30 || w > 300) return;
@@ -249,353 +237,432 @@ export default function DashboardScreen() {
   }
 
   const now = new Date();
-  const dateStr = `${dayNames[now.getDay()]}, ${now.getDate()} ${monthNames[now.getMonth()]} ${now.getFullYear()}`;
+  const dateStr = `${dayNames[now.getDay()]}, ${now.getDate()} ${monthNames[now.getMonth()]}`;
   const calT = daily?.calories_target || 2000;
   const calC = daily?.calories_consumed || 0;
   const calR = Math.max(0, calT - calC);
+  const calPercent = Math.round((calC / calT) * 100);
 
   return (
-    <SafeAreaView style={s.container}>
-      {/* Story Modal - Instagram Style */}
-      <Modal visible={storyVisible} animationType="fade" transparent>
-        <Animated.View 
-          style={[
-            s.storyModal, 
-            { 
-              transform: [{ translateY: storyTranslateY }],
-              opacity: storyOpacity 
-            }
-          ]}
-          {...panResponder.panHandlers}
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaView style={s.container}>
+        {/* Story Modal */}
+        <Modal visible={storyVisible} animationType="fade" transparent>
+          <GestureDetector gesture={swipeGesture}>
+            <Animated.View style={[s.storyModal, storyAnimatedStyle]}>
+              <Image source={{ uri: storyData[activeStory]?.image?.replace('w=200', 'w=800') }} style={s.storyBg} resizeMode="cover" />
+              <View style={s.storyGradientOverlay} />
+              
+              <SafeAreaView style={s.storyTop}>
+                <View style={s.storyProgressRow}>
+                  {storyData.map((_, i) => (
+                    <View key={i} style={s.storyProgressBg}>
+                      {i < activeStory ? (
+                        <View style={[s.storyProgressFill, { width: '100%' }]} />
+                      ) : i === activeStory ? (
+                        <Animated.View style={[s.storyProgressFill, storyProgressStyle]} />
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+                
+                <View style={s.storyHeaderRow}>
+                  <View style={s.storyProfileRow}>
+                    <View style={[s.storyProfileRing, { borderColor: storyData[activeStory]?.color }]}>
+                      <Image source={{ uri: storyData[activeStory]?.image }} style={s.storyProfileImg} />
+                    </View>
+                    <View>
+                      <Text style={s.storyAuthor}>{storyData[activeStory]?.label}</Text>
+                      <Text style={s.storyTime}>8 san əvvəl</Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity style={s.storyCloseBtn} onPress={closeStory}>
+                    <Ionicons name="close" size={28} color="#FFF" />
+                  </TouchableOpacity>
+                </View>
+              </SafeAreaView>
+
+              <View style={s.storyTapZones}>
+                <TouchableOpacity style={s.storyTapLeft} onPress={prevStory} activeOpacity={1} />
+                <TouchableOpacity style={s.storyTapRight} onPress={nextStory} activeOpacity={1} />
+              </View>
+
+              <View style={s.storyContent}>
+                <Text style={s.storyContentText}>{storyData[activeStory]?.content}</Text>
+                <View style={s.swipeIndicator}>
+                  <Ionicons name="chevron-up" size={20} color="rgba(255,255,255,0.6)" />
+                  <Text style={s.swipeText}>Bağlamaq üçün yuxarı sürüşdür</Text>
+                </View>
+              </View>
+            </Animated.View>
+          </GestureDetector>
+        </Modal>
+
+        {/* Weight Modal */}
+        <Modal visible={weightModal} transparent animationType="slide">
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={s.modalOverlay}>
+            <Animated.View entering={FadeInUp.springify()} style={s.modalContent}>
+              <View style={s.modalHandle} />
+              <View style={s.modalHeader}>
+                <Text style={s.modalTitle}>Çəkinizi qeyd edin</Text>
+                <TouchableOpacity onPress={() => setWeightModal(false)}>
+                  <Ionicons name="close-circle" size={28} color={Colors.textLight} />
+                </TouchableOpacity>
+              </View>
+              <TextInput 
+                style={s.modalInput} 
+                placeholder="75.5" 
+                placeholderTextColor={Colors.textMuted} 
+                keyboardType="decimal-pad" 
+                value={weightInput} 
+                onChangeText={setWeightInput} 
+                autoFocus 
+              />
+              <Text style={s.modalHint}>Kilogram olaraq daxil edin</Text>
+              <TouchableOpacity style={s.modalSaveBtn} onPress={saveWeight}>
+                <Text style={s.modalSaveBtnText}>Qeyd et</Text>
+              </TouchableOpacity>
+            </Animated.View>
+          </KeyboardAvoidingView>
+        </Modal>
+
+        <ScrollView 
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />} 
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={s.scrollContent}
         >
-          {/* Story Image - Instagram aspect ratio (9:16) */}
-          <View style={s.storyImageContainer}>
-            <Image 
-              source={{ uri: storyData[activeStory]?.image?.replace('w=200', 'w=800') }} 
-              style={s.storyBg} 
-              resizeMode="cover" 
-            />
-            <View style={s.storyGradientTop} />
-            <View style={s.storyGradientBottom} />
+          {/* Header */}
+          <Animated.View entering={FadeInDown.delay(100)} style={s.headerRow}>
+            <View>
+              <Text style={s.dateText}>{dateStr}</Text>
+              <Text style={s.greeting}>{getGreeting()},</Text>
+              <Text style={s.userName}>{profile?.name || 'İstifadəçi'} 👋</Text>
+            </View>
+            <View style={s.headerRight}>
+              <TouchableOpacity style={s.headerBtn}>
+                <Ionicons name="notifications-outline" size={22} color={Colors.text} />
+                <View style={s.notifBadge} />
+              </TouchableOpacity>
+              <TouchableOpacity style={s.avatarBtn} onPress={() => router.push('/profile')}>
+                <Ionicons name="person" size={18} color="#FFF" />
+              </TouchableOpacity>
+            </View>
+          </Animated.View>
+
+          {/* Stories */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.storiesRow}>
+            {storyData.map((item, index) => (
+              <StoryItem key={item.id} item={item} index={index} onPress={() => openStory(index)} isLoading={storiesLoading} />
+            ))}
+          </ScrollView>
+
+          {/* Quick Actions */}
+          <View style={s.quickActionsRow}>
+            <QuickAction icon="water" label="Su" color={Colors.water} onPress={addWater} delay={200} />
+            <QuickAction icon="scale-outline" label="Çəki" color={Colors.warning} onPress={() => setWeightModal(true)} delay={250} />
+            <QuickAction icon="barbell-outline" label="Məşq" color={Colors.purple} onPress={() => router.push('/(tabs)/fitness')} delay={300} />
+            <QuickAction icon="chatbubble-outline" label="Chat" color={Colors.success} onPress={() => router.push('/(tabs)/chat')} delay={350} />
           </View>
 
-          {/* Progress bars */}
-          <SafeAreaView style={s.storyTop}>
-            <View style={s.storyProgressRow}>
-              {storyData.map((_, i) => (
-                <View key={i} style={s.storyProgressBg}>
-                  <Animated.View 
-                    style={[
-                      s.storyProgressFill, 
-                      i < activeStory ? { width: '100%' } : 
-                      i === activeStory ? { width: storyProgress.interpolate({ inputRange: [0,1], outputRange: ['0%','100%'] }) } : 
-                      { width: '0%' }
-                    ]} 
-                  />
+          {/* Main Calorie Card */}
+          <Animated.View entering={FadeInUp.delay(200).springify()} style={s.calorieCard}>
+            <View style={s.calorieCardHeader}>
+              <View>
+                <Text style={s.calorieCardTitle}>Günlük Kalori</Text>
+                <Text style={s.calorieCardSub}>Hədəf: {calT} kkal</Text>
+              </View>
+              <View style={[s.percentBadge, calPercent >= 100 && s.percentBadgeFull]}>
+                <Text style={[s.percentText, calPercent >= 100 && s.percentTextFull]}>{calPercent}%</Text>
+              </View>
+            </View>
+            
+            <View style={s.calorieBody}>
+              <View style={s.ringWrap}>
+                <GradientRing size={140} strokeWidth={12} progress={calC/calT} colors={['#C5E84D', '#10B981']} />
+                <View style={s.ringCenter}>
+                  <Text style={s.ringVal}>{calR}</Text>
+                  <Text style={s.ringLbl}>kkal qalıb</Text>
+                </View>
+              </View>
+              
+              <View style={s.calorieStats}>
+                <View style={s.calorieStat}>
+                  <View style={[s.calorieStatIcon, { backgroundColor: Colors.successLight }]}>
+                    <Ionicons name="restaurant" size={18} color={Colors.success} />
+                  </View>
+                  <View>
+                    <Text style={s.calorieStatVal}>{calC}</Text>
+                    <Text style={s.calorieStatLbl}>Yeyildi</Text>
+                  </View>
+                </View>
+                <View style={s.calorieStat}>
+                  <View style={[s.calorieStatIcon, { backgroundColor: '#FEE2E2' }]}>
+                    <Ionicons name="flame" size={18} color={Colors.coral} />
+                  </View>
+                  <View>
+                    <Text style={s.calorieStatVal}>0</Text>
+                    <Text style={s.calorieStatLbl}>Yandırıldı</Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            {/* Macros */}
+            <View style={s.macrosRow}>
+              {[
+                { label: 'Zülal', val: daily?.protein_consumed||0, target: daily?.protein_target||120, color: Colors.success },
+                { label: 'Karbo', val: daily?.carb_consumed||0, target: daily?.carb_target||200, color: Colors.warning },
+                { label: 'Yağ', val: daily?.fat_consumed||0, target: daily?.fat_target||55, color: Colors.coral },
+              ].map((m, i) => (
+                <View key={i} style={s.macroItem}>
+                  <View style={s.macroBarBg}>
+                    <View style={[s.macroBarFill, { width: `${Math.min((m.val/m.target)*100, 100)}%`, backgroundColor: m.color }]} />
+                  </View>
+                  <Text style={s.macroLabel}>{m.label}</Text>
+                  <Text style={s.macroVal}>{m.val}/{m.target}q</Text>
                 </View>
               ))}
             </View>
-            
-            {/* Header with profile and close */}
-            <View style={s.storyHeaderRow}>
-              <View style={s.storyProfileRow}>
-                <Image source={{ uri: storyData[activeStory]?.image }} style={s.storyProfileImg} />
-                <Text style={s.storyAuthor}>{storyData[activeStory]?.label}</Text>
-                <Text style={s.storyTime}>10 san</Text>
-              </View>
-              <TouchableOpacity testID="close-story" style={s.storyCloseBtn} onPress={closeStory}>
-                <Ionicons name="close" size={28} color="#FFF" />
-              </TouchableOpacity>
-            </View>
-          </SafeAreaView>
+          </Animated.View>
 
-          {/* Tap zones */}
-          <View style={s.storyTapZones}>
-            <TouchableOpacity style={s.storyTapLeft} onPress={prevStory} activeOpacity={1} />
-            <TouchableOpacity style={s.storyTapRight} onPress={nextStory} activeOpacity={1} />
-          </View>
-
-          {/* Content at bottom */}
-          <View style={s.storyContent}>
-            <Text style={s.storyTitle}>{storyData[activeStory]?.label}</Text>
-            <Text style={s.storyText}>{storyData[activeStory]?.content}</Text>
-            
-            {/* Swipe up indicator */}
-            <View style={s.swipeUpIndicator}>
-              <Ionicons name="chevron-up" size={24} color="rgba(255,255,255,0.7)" />
-              <Text style={s.swipeUpText}>Bağlamaq üçün yuxarı sürüşdürün</Text>
-            </View>
-          </View>
-        </Animated.View>
-      </Modal>
-
-      {/* Weight Modal */}
-      <Modal visible={weightModal} transparent animationType="slide">
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={s.modalOverlay}>
-          <View style={s.modalContent}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>Çəkinizi qeyd edin</Text>
-              <TouchableOpacity testID="close-weight-modal" onPress={() => setWeightModal(false)}><Ionicons name="close" size={24} color={Colors.text} /></TouchableOpacity>
-            </View>
-            <TextInput testID="weight-input-field" style={s.modalInput} placeholder="Çəkinizi daxil edin (kq)" placeholderTextColor={Colors.textLight} keyboardType="decimal-pad" value={weightInput} onChangeText={setWeightInput} autoFocus />
-            <TouchableOpacity testID="save-weight-btn" style={s.modalSaveBtn} onPress={saveWeight}>
-              <Text style={s.modalSaveBtnText}>Qeyd et</Text>
+          {/* Today's Meals */}
+          <View style={s.sectionHeader}>
+            <Text style={s.sectionTitle}>Bu günün yeməkləri</Text>
+            <TouchableOpacity onPress={() => router.push('/(tabs)/nutrition')}>
+              <Text style={s.sectionLink}>Hamısı →</Text>
             </TouchableOpacity>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
 
-      <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />} showsVerticalScrollIndicator={false}>
-        {/* Header */}
-        <View style={s.headerRow}>
-          <View>
-            <Text style={s.greeting}>{getGreeting()}, {profile?.name || 'İstifadəçi'}!</Text>
-            <Text style={s.dateText}>{dateStr}</Text>
-          </View>
-          <View style={s.headerRight}>
-            <TouchableOpacity testID="notif-btn" style={s.notifBtn}><Ionicons name="notifications-outline" size={24} color={Colors.text} /></TouchableOpacity>
-            <TouchableOpacity testID="profile-btn" style={s.avatarBtn} onPress={() => router.push('/profile')}><Ionicons name="person" size={20} color={Colors.button} /></TouchableOpacity>
-          </View>
-        </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.mealsRow}>
+            {['breakfast', 'lunch', 'dinner'].map((type, idx) => {
+              const meal = meals.find(m => m.type === type);
+              const labels: any = { breakfast: 'Səhər', lunch: 'Nahar', dinner: 'Şam' };
+              const times: any = { breakfast: '08:00', lunch: '12:00', dinner: '19:00' };
+              const isEaten = meal?.status === 'eaten';
+              
+              return (
+                <Animated.View key={type} entering={FadeInUp.delay(300 + idx * 100).springify()}>
+                  <TouchableOpacity 
+                    style={[s.mealCard, isEaten && s.mealCardEaten]} 
+                    onPress={() => router.push('/(tabs)/nutrition')}
+                    activeOpacity={0.8}
+                  >
+                    {meal?.image ? (
+                      <Image source={{ uri: meal.image }} style={s.mealCardImg} />
+                    ) : (
+                      <View style={s.mealCardPlaceholder}>
+                        <Ionicons name="restaurant-outline" size={32} color={Colors.textLight} />
+                      </View>
+                    )}
+                    {isEaten && (
+                      <View style={s.mealCardCheck}>
+                        <Ionicons name="checkmark" size={14} color="#FFF" />
+                      </View>
+                    )}
+                    <View style={s.mealCardContent}>
+                      <Text style={s.mealCardType}>{labels[type]}</Text>
+                      <Text style={s.mealCardTime}>{times[type]}</Text>
+                      <Text style={s.mealCardCal}>{meal?.calories || 0} kkal</Text>
+                    </View>
+                  </TouchableOpacity>
+                </Animated.View>
+              );
+            })}
+          </ScrollView>
 
-        {/* Stories with animated rings */}
-        <FlatList 
-          horizontal 
-          data={storyData} 
-          showsHorizontalScrollIndicator={false} 
-          contentContainerStyle={s.storiesRow}
-          renderItem={({ item, index }) => (
-            <TouchableOpacity testID={`story-${item.id}`} style={s.storyItem} onPress={() => openStory(index)}>
-              <AnimatedStoryRing color={item.color} isLoading={storiesLoading}>
-                <Image source={{ uri: item.image }} style={s.storyImage} />
-              </AnimatedStoryRing>
-              <Text style={s.storyLabel} numberOfLines={1}>{item.label}</Text>
+          {/* Water & Steps Row */}
+          <View style={s.statsRow}>
+            <Animated.View entering={FadeInUp.delay(500).springify()} style={[s.statCard, s.waterCard]}>
+              <View style={s.statCardHeader}>
+                <View style={[s.statIconWrap, { backgroundColor: Colors.waterLight }]}>
+                  <Ionicons name="water" size={20} color={Colors.water} />
+                </View>
+                <Text style={s.statCardTitle}>Su</Text>
+              </View>
+              <View style={s.waterDropsRow}>
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <TouchableOpacity key={i} onPress={i === waterGlasses ? addWater : undefined}>
+                    <Ionicons 
+                      name={i < waterGlasses ? 'water' : 'water-outline'} 
+                      size={22} 
+                      color={i < waterGlasses ? Colors.water : Colors.borderLight} 
+                    />
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={s.statCardVal}>{waterGlasses}/8 stəkan</Text>
+            </Animated.View>
+
+            <Animated.View entering={FadeInUp.delay(550).springify()} style={[s.statCard, s.stepsCard]}>
+              <View style={s.statCardHeader}>
+                <View style={[s.statIconWrap, { backgroundColor: Colors.primaryLight }]}>
+                  <Ionicons name="footsteps" size={20} color={Colors.primary} />
+                </View>
+                <Text style={s.statCardTitle}>Addım</Text>
+              </View>
+              <Text style={s.stepsVal}>{(daily?.steps || 6240).toLocaleString()}</Text>
+              <View style={s.stepsBarBg}>
+                <View style={[s.stepsBarFill, { width: `${Math.min(((daily?.steps || 6240) / 10000) * 100, 100)}%` }]} />
+              </View>
+              <Text style={s.statCardSub}>Hədəf: 10.000</Text>
+            </Animated.View>
+          </View>
+
+          {/* Weight Card */}
+          <Animated.View entering={FadeInUp.delay(600).springify()}>
+            <TouchableOpacity style={s.weightCard} onPress={() => setWeightModal(true)} activeOpacity={0.8}>
+              <View style={s.weightCardLeft}>
+                <View style={[s.statIconWrap, { backgroundColor: Colors.warningLight }]}>
+                  <Ionicons name="scale-outline" size={20} color={Colors.warning} />
+                </View>
+                <View>
+                  <Text style={s.weightCardTitle}>Çəki izləmə</Text>
+                  {daily?.weight_logged ? (
+                    <Text style={s.weightCardVal}>Bu gün: {daily.weight} kq ✓</Text>
+                  ) : (
+                    <Text style={s.weightCardHint}>Toxunun qeyd etmək üçün</Text>
+                  )}
+                </View>
+              </View>
+              <View style={s.weightProgress}>
+                <Text style={s.weightProgressText}>{profile?.current_weight || '-'} kq</Text>
+                <Ionicons name="trending-down" size={18} color={Colors.success} />
+              </View>
             </TouchableOpacity>
-          )}
-          keyExtractor={item => item.id}
-        />
+          </Animated.View>
 
-        {/* Calorie Card */}
-        <View style={s.calorieCard}>
-          <View style={s.calorieHeader}>
-            <Text style={s.calTitle}>Kalori Hədəfi: </Text>
-            <Text style={s.calGoal}>{calT} kkal</Text>
-          </View>
-          <View style={s.calorieBody}>
-            <View style={s.ringWrap}>
-              <ProgressRing size={150} strokeWidth={14} progress={calC/calT} color={Colors.primary} bgColor="#E8F5E9" />
-              <View style={s.ringCenter}>
-                <Text style={s.ringVal}>{calR}</Text>
-                <Text style={s.ringLbl}>kkal</Text>
-                <Text style={s.ringSub}>Qalıb</Text>
-              </View>
-            </View>
-            <View style={s.calStats}>
-              <View style={s.calStat}>
-                <Ionicons name="nutrition" size={22} color={Colors.success} />
-                <Text style={s.calStatVal}>{calC} kkal</Text>
-                <Text style={s.calStatLbl}>Qida qəbulu</Text>
-              </View>
-              <View style={s.calStat}>
-                <Ionicons name="flame" size={22} color={Colors.coral} />
-                <Text style={s.calStatVal}>0 kkal</Text>
-                <Text style={s.calStatLbl}>Məşq yanması</Text>
-              </View>
-            </View>
-          </View>
-          <View style={s.macrosRow}>
-            <View style={s.macroCol}><Text style={s.macroLbl}>Karbohidrat</Text><Text style={s.macroVal}>{daily?.carb_consumed||0}/{daily?.carb_target||200}q</Text></View>
-            <View style={s.macroCol}><Text style={s.macroLbl}>Zülal</Text><Text style={s.macroVal}>{daily?.protein_consumed||0}/{daily?.protein_target||120}q</Text></View>
-            <View style={s.macroCol}><Text style={s.macroLbl}>Yağ</Text><Text style={s.macroVal}>{daily?.fat_consumed||0}/{daily?.fat_target||55}q</Text></View>
-          </View>
-        </View>
-
-        {/* Meals */}
-        <Text style={s.sectionTitle}>Qida qəbulu</Text>
-        {['breakfast', 'lunch', 'dinner'].map(type => {
-          const meal = meals.find(m => m.type === type);
-          const labels: any = { breakfast: 'Səhər yeməyi', lunch: 'Nahar', dinner: 'Şam yeməyi' };
-          const icons: any = { breakfast: 'sunny', lunch: 'restaurant', dinner: 'moon' };
-          return (
-            <TouchableOpacity testID={`meal-${type}`} key={type} style={s.mealCard} onPress={() => router.push('/(tabs)/nutrition')}>
-              {meal?.image ? <Image source={{ uri: meal.image }} style={s.mealImg} /> : (
-                <View style={s.mealIconWrap}><Ionicons name={icons[type]} size={24} color={Colors.primary} /></View>
-              )}
-              <View style={s.mealInfo}>
-                <Text style={s.mealType}>{labels[type]}</Text>
-                <Text style={s.mealCal}>{meal?.calories || 0} kkal</Text>
-              </View>
-              <TouchableOpacity style={s.mealAddBtn}><Ionicons name="add" size={24} color={Colors.textSecondary} /></TouchableOpacity>
-            </TouchableOpacity>
-          );
-        })}
-
-        {/* Water */}
-        <View style={s.waterCard}>
-          <View style={s.waterHeader}><Ionicons name="water" size={22} color={Colors.water} /><Text style={s.waterTitle}>Su İzləyicisi</Text><Text style={s.waterCount}>{waterGlasses}/8</Text></View>
-          <View style={s.waterDrops}>
-            {Array.from({length:8}).map((_,i) => (
-              <TouchableOpacity testID={`water-${i}`} key={i} onPress={i === waterGlasses ? addWater : undefined}>
-                <Ionicons name={i < waterGlasses ? 'water' : 'water-outline'} size={30} color={i < waterGlasses ? Colors.water : Colors.border} />
-              </TouchableOpacity>
-            ))}
-          </View>
-          <TouchableOpacity testID="add-water-btn" style={s.waterAddBtn} onPress={addWater}>
-            <Ionicons name="add" size={18} color={Colors.button} /><Text style={s.waterAddText}>Su əlavə et</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Steps */}
-        <View style={s.stepsCard}>
-          <View style={s.stepsHeader}><Ionicons name="footsteps" size={22} color={Colors.primary} /><Text style={s.stepsTitle}>Addımlar</Text></View>
-          <View style={s.stepsBody}>
-            <ProgressRing size={70} strokeWidth={7} progress={(daily?.steps||6240)/10000} color={Colors.primary} bgColor="#E8F5E9" />
-            <View style={s.stepsInfo}>
-              <Text style={s.stepsVal}>{(daily?.steps||6240).toLocaleString()} / 10.000</Text>
-              <Text style={s.stepsSub}>~{Math.round((daily?.steps||6240)*0.05)} kkal yandırdınız</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Weight */}
-        <View style={s.weightCard}>
-          <View style={s.weightHeader}><Ionicons name="scale" size={22} color={Colors.warning} /><Text style={s.weightTitle}>Çəki qeydiyyatı</Text></View>
-          {daily?.weight_logged ? (
-            <View style={s.weightDone}><Ionicons name="checkmark-circle" size={22} color={Colors.success} /><Text style={s.weightDoneText}>Bu gün: {daily.weight} kq</Text></View>
-          ) : (
-            <TouchableOpacity testID="log-weight-btn" style={s.weightLogBtn} onPress={() => { setWeightInput(String(profile?.current_weight || '')); setWeightModal(true); }}>
-              <Text style={s.weightLogText}>Bu günün çəkisini qeyd edin</Text><Ionicons name="chevron-forward" size={20} color={Colors.button} />
-            </TouchableOpacity>
-          )}
-          <View style={s.weightProgress}>
-            <Text style={s.wpLabel}>Başlanğıc: {profile?.start_weight || '-'} kq</Text>
-            <Text style={s.wpLabel}>Cari: {profile?.current_weight || '-'} kq</Text>
-            <Text style={s.wpLabel}>Hədəf: {profile?.goal_weight || '-'} kq</Text>
-          </View>
-        </View>
-        <View style={{height:24}} />
-      </ScrollView>
-    </SafeAreaView>
+          <View style={{ height: 100 }} />
+        </ScrollView>
+      </SafeAreaView>
+    </GestureHandlerRootView>
   );
 }
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: Spacing.lg, paddingTop: 8 },
-  greeting: { fontSize: 22, fontWeight: 'bold', color: Colors.text },
-  dateText: { fontSize: 14, color: Colors.textSecondary, marginTop: 4 },
-  headerRight: { flexDirection: 'row', gap: 10 },
-  notifBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.card, justifyContent: 'center', alignItems: 'center' },
-  avatarBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#E8F5E9', justifyContent: 'center', alignItems: 'center' },
-  storiesRow: { paddingHorizontal: Spacing.lg, paddingVertical: 16, gap: 14 },
-  storyItem: { alignItems: 'center', width: 72 },
-  storyImage: { width: 58, height: 58, borderRadius: 29, borderWidth: 2, borderColor: '#FFF' },
-  storyLabel: { fontSize: 11, color: Colors.textSecondary, textAlign: 'center', marginTop: 6 },
+  scrollContent: { paddingBottom: 20 },
   
-  // Story Modal - Instagram Style
+  // Header
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: Spacing.xl, paddingTop: 8, marginBottom: 16 },
+  dateText: { fontSize: 13, color: Colors.textSecondary, fontWeight: '500' },
+  greeting: { fontSize: 28, fontWeight: '300', color: Colors.text, marginTop: 2 },
+  userName: { fontSize: 28, fontWeight: '700', color: Colors.text },
+  headerRight: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  headerBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: Colors.card, justifyContent: 'center', alignItems: 'center', ...Shadows.sm },
+  notifBadge: { position: 'absolute', top: 10, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.coral },
+  avatarBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: Colors.button, justifyContent: 'center', alignItems: 'center' },
+  
+  // Stories
+  storiesRow: { paddingHorizontal: Spacing.xl, gap: 16, marginBottom: 20 },
+  storyItem: { alignItems: 'center', width: 76 },
+  storyRingWrap: { width: 72, height: 72, justifyContent: 'center', alignItems: 'center' },
+  storyImage: { width: 62, height: 62, borderRadius: 31, borderWidth: 3, borderColor: Colors.card },
+  storyLabel: { fontSize: 12, color: Colors.textSecondary, textAlign: 'center', marginTop: 6, fontWeight: '500' },
+  
+  // Story Modal
   storyModal: { flex: 1, backgroundColor: '#000' },
-  storyImageContainer: { 
-    flex: 1, 
-    marginHorizontal: 4,
-    marginVertical: 8,
-    borderRadius: 12,
-    overflow: 'hidden',
-    backgroundColor: '#1a1a1a'
-  },
-  storyBg: { 
-    width: '100%', 
-    height: '100%',
-  },
-  storyGradientTop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 150,
-    backgroundColor: 'transparent',
-    // Simulating gradient
-  },
-  storyGradientBottom: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 250,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-  },
-  storyTop: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, paddingHorizontal: 12, paddingTop: 12 },
+  storyBg: { ...StyleSheet.absoluteFillObject },
+  storyGradientOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.3)' },
+  storyTop: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, paddingHorizontal: 12, paddingTop: 8 },
   storyProgressRow: { flexDirection: 'row', gap: 4, marginBottom: 16 },
-  storyProgressBg: { flex: 1, height: 2, backgroundColor: 'rgba(255,255,255,0.3)', borderRadius: 2, overflow: 'hidden' },
-  storyProgressFill: { height: 2, backgroundColor: '#FFF', borderRadius: 2 },
+  storyProgressBg: { flex: 1, height: 2.5, backgroundColor: 'rgba(255,255,255,0.3)', borderRadius: 2, overflow: 'hidden' },
+  storyProgressFill: { height: '100%', backgroundColor: '#FFF', borderRadius: 2 },
   storyHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   storyProfileRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  storyProfileImg: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: '#FFF' },
-  storyAuthor: { color: '#FFF', fontSize: 15, fontWeight: '600' },
-  storyTime: { color: 'rgba(255,255,255,0.6)', fontSize: 13 },
+  storyProfileRing: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, justifyContent: 'center', alignItems: 'center' },
+  storyProfileImg: { width: 32, height: 32, borderRadius: 16 },
+  storyAuthor: { color: '#FFF', fontSize: 14, fontWeight: '600' },
+  storyTime: { color: 'rgba(255,255,255,0.7)', fontSize: 12 },
   storyCloseBtn: { padding: 4 },
   storyTapZones: { ...StyleSheet.absoluteFillObject, flexDirection: 'row', zIndex: 5 },
   storyTapLeft: { flex: 1 },
   storyTapRight: { flex: 2 },
-  storyContent: { position: 'absolute', bottom: 60, left: 20, right: 20, zIndex: 10 },
-  storyTitle: { color: '#FFF', fontSize: 22, fontWeight: 'bold', marginBottom: 8 },
-  storyText: { color: 'rgba(255,255,255,0.9)', fontSize: 15, lineHeight: 22 },
-  swipeUpIndicator: { alignItems: 'center', marginTop: 24 },
-  swipeUpText: { color: 'rgba(255,255,255,0.6)', fontSize: 12, marginTop: 4 },
+  storyContent: { position: 'absolute', bottom: 80, left: 20, right: 20, zIndex: 10 },
+  storyContentText: { color: '#FFF', fontSize: 17, lineHeight: 26, fontWeight: '500' },
+  swipeIndicator: { alignItems: 'center', marginTop: 30 },
+  swipeText: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 4 },
   
-  calorieCard: { marginHorizontal: Spacing.lg, backgroundColor: Colors.card, borderRadius: Radius.xl, padding: 20, marginBottom: 16 },
-  calorieHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
-  calTitle: { fontSize: 16, fontWeight: '600', color: Colors.text },
-  calGoal: { fontSize: 16, fontWeight: '700', color: Colors.primary },
-  calorieBody: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  ringWrap: { position: 'relative', width: 150, height: 150 },
-  ringCenter: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center' },
-  ringVal: { fontSize: 30, fontWeight: 'bold', color: Colors.text },
-  ringLbl: { fontSize: 13, color: Colors.textSecondary },
-  ringSub: { fontSize: 12, color: Colors.primary, fontWeight: '600' },
-  calStats: { flex: 1, gap: 16 },
-  calStat: { gap: 2 },
-  calStatVal: { fontSize: 16, fontWeight: '700', color: Colors.text },
-  calStatLbl: { fontSize: 13, color: Colors.textSecondary },
-  macrosRow: { flexDirection: 'row', marginTop: 16, borderTopWidth: 1, borderTopColor: Colors.border, paddingTop: 16, justifyContent: 'space-between' },
-  macroCol: { alignItems: 'center' },
-  macroLbl: { fontSize: 13, color: Colors.textSecondary, marginBottom: 4 },
-  macroVal: { fontSize: 15, fontWeight: '700', color: Colors.text },
-  sectionTitle: { fontSize: 20, fontWeight: 'bold', color: Colors.text, paddingHorizontal: Spacing.lg, marginBottom: 12 },
-  mealCard: { flexDirection: 'row', alignItems: 'center', marginHorizontal: Spacing.lg, backgroundColor: Colors.card, borderRadius: Radius.xl, padding: 12, marginBottom: 8, gap: 12 },
-  mealImg: { width: 52, height: 52, borderRadius: 26 },
-  mealIconWrap: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#FFF', justifyContent: 'center', alignItems: 'center' },
-  mealInfo: { flex: 1 },
-  mealType: { fontSize: 16, fontWeight: '600', color: Colors.text },
-  mealCal: { fontSize: 14, color: Colors.textSecondary, marginTop: 2 },
-  mealAddBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFF', justifyContent: 'center', alignItems: 'center' },
-  waterCard: { marginHorizontal: Spacing.lg, backgroundColor: Colors.card, borderRadius: Radius.xl, padding: 20, marginTop: 16, marginBottom: 12 },
-  waterHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
-  waterTitle: { flex: 1, fontSize: 17, fontWeight: '700', color: Colors.text },
-  waterCount: { fontSize: 15, fontWeight: '600', color: Colors.water },
-  waterDrops: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
-  waterAddBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFF', borderRadius: Radius.pill, paddingVertical: 10 },
-  waterAddText: { fontSize: 14, fontWeight: '600', color: Colors.button },
-  stepsCard: { marginHorizontal: Spacing.lg, backgroundColor: Colors.card, borderRadius: Radius.xl, padding: 20, marginBottom: 12 },
-  stepsHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  stepsTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
-  stepsBody: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  stepsInfo: { flex: 1 },
-  stepsVal: { fontSize: 18, fontWeight: '700', color: Colors.text },
-  stepsSub: { fontSize: 14, color: Colors.textSecondary, marginTop: 4 },
-  weightCard: { marginHorizontal: Spacing.lg, backgroundColor: Colors.card, borderRadius: Radius.xl, padding: 20, marginBottom: 12 },
-  weightHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  weightTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
-  weightDone: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  weightDoneText: { fontSize: 16, fontWeight: '600', color: Colors.success },
-  weightLogBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFF', borderRadius: Radius.lg, padding: 14, marginBottom: 12 },
-  weightLogText: { fontSize: 15, fontWeight: '600', color: Colors.button },
-  weightProgress: { flexDirection: 'row', justifyContent: 'space-between' },
-  wpLabel: { fontSize: 13, color: Colors.textSecondary },
+  // Quick Actions
+  quickActionsRow: { flexDirection: 'row', paddingHorizontal: Spacing.xl, gap: 10, marginBottom: 20 },
+  quickAction: { flex: 1, alignItems: 'center', paddingVertical: 14, borderRadius: Radius.lg },
+  quickActionIcon: { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center', marginBottom: 6 },
+  quickActionLabel: { fontSize: 12, fontWeight: '600', color: Colors.text },
+  
+  // Calorie Card
+  calorieCard: { marginHorizontal: Spacing.xl, backgroundColor: Colors.card, borderRadius: Radius.xxl, padding: 20, marginBottom: 20, ...Shadows.md },
+  calorieCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
+  calorieCardTitle: { fontSize: 18, fontWeight: '700', color: Colors.text },
+  calorieCardSub: { fontSize: 13, color: Colors.textSecondary, marginTop: 2 },
+  percentBadge: { backgroundColor: Colors.primaryLight, paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.pill },
+  percentBadgeFull: { backgroundColor: Colors.success },
+  percentText: { fontSize: 14, fontWeight: '700', color: Colors.button },
+  percentTextFull: { color: '#FFF' },
+  calorieBody: { flexDirection: 'row', alignItems: 'center', gap: 20 },
+  ringWrap: { position: 'relative', width: 140, height: 140 },
+  ringCenter: { ...StyleSheet.absoluteFillObject, justifyContent: 'center', alignItems: 'center' },
+  ringVal: { fontSize: 32, fontWeight: '700', color: Colors.text },
+  ringLbl: { fontSize: 12, color: Colors.textSecondary },
+  calorieStats: { flex: 1, gap: 16 },
+  calorieStat: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  calorieStatIcon: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  calorieStatVal: { fontSize: 20, fontWeight: '700', color: Colors.text },
+  calorieStatLbl: { fontSize: 12, color: Colors.textSecondary },
+  macrosRow: { flexDirection: 'row', marginTop: 20, gap: 12 },
+  macroItem: { flex: 1 },
+  macroBarBg: { height: 6, backgroundColor: Colors.borderLight, borderRadius: 3, marginBottom: 6, overflow: 'hidden' },
+  macroBarFill: { height: '100%', borderRadius: 3 },
+  macroLabel: { fontSize: 12, color: Colors.textSecondary, fontWeight: '500' },
+  macroVal: { fontSize: 13, fontWeight: '600', color: Colors.text },
+  
+  // Section
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Spacing.xl, marginBottom: 12 },
+  sectionTitle: { fontSize: 18, fontWeight: '700', color: Colors.text },
+  sectionLink: { fontSize: 14, fontWeight: '600', color: Colors.primary },
+  
+  // Meals
+  mealsRow: { paddingHorizontal: Spacing.xl, gap: 12, marginBottom: 20 },
+  mealCard: { width: 120, backgroundColor: Colors.card, borderRadius: Radius.xl, overflow: 'hidden', ...Shadows.sm },
+  mealCardEaten: { opacity: 0.7 },
+  mealCardImg: { width: '100%', height: 90 },
+  mealCardPlaceholder: { width: '100%', height: 90, backgroundColor: Colors.borderLight, justifyContent: 'center', alignItems: 'center' },
+  mealCardCheck: { position: 'absolute', top: 8, right: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: Colors.success, justifyContent: 'center', alignItems: 'center' },
+  mealCardContent: { padding: 12 },
+  mealCardType: { fontSize: 14, fontWeight: '600', color: Colors.text },
+  mealCardTime: { fontSize: 11, color: Colors.textSecondary, marginTop: 2 },
+  mealCardCal: { fontSize: 13, fontWeight: '700', color: Colors.primary, marginTop: 4 },
+  
+  // Stats Row
+  statsRow: { flexDirection: 'row', paddingHorizontal: Spacing.xl, gap: 12, marginBottom: 12 },
+  statCard: { flex: 1, backgroundColor: Colors.card, borderRadius: Radius.xl, padding: 16, ...Shadows.sm },
+  statCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  statIconWrap: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  statCardTitle: { fontSize: 14, fontWeight: '600', color: Colors.text },
+  statCardVal: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary, marginTop: 8 },
+  statCardSub: { fontSize: 11, color: Colors.textSecondary, marginTop: 4 },
+  waterCard: {},
+  waterDropsRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  stepsCard: {},
+  stepsVal: { fontSize: 24, fontWeight: '700', color: Colors.text },
+  stepsBarBg: { height: 6, backgroundColor: Colors.borderLight, borderRadius: 3, marginTop: 8, overflow: 'hidden' },
+  stepsBarFill: { height: '100%', backgroundColor: Colors.primary, borderRadius: 3 },
+  
+  // Weight Card
+  weightCard: { marginHorizontal: Spacing.xl, backgroundColor: Colors.card, borderRadius: Radius.xl, padding: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', ...Shadows.sm },
+  weightCardLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  weightCardTitle: { fontSize: 14, fontWeight: '600', color: Colors.text },
+  weightCardVal: { fontSize: 13, color: Colors.success, fontWeight: '500', marginTop: 2 },
+  weightCardHint: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
+  weightProgress: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  weightProgressText: { fontSize: 18, fontWeight: '700', color: Colors.text },
+  
+  // Modal
   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' },
-  modalContent: { backgroundColor: '#FFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24 },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontWeight: 'bold', color: Colors.text },
-  modalInput: { height: 56, backgroundColor: '#F9FAFB', borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border, paddingHorizontal: 16, fontSize: 20, color: Colors.text, fontWeight: '600', marginBottom: 16 },
-  modalSaveBtn: { backgroundColor: Colors.button, borderRadius: Radius.xl, paddingVertical: 16, alignItems: 'center' },
+  modalContent: { backgroundColor: Colors.card, borderTopLeftRadius: Radius.xxl, borderTopRightRadius: Radius.xxl, padding: 24, paddingBottom: 40 },
+  modalHandle: { width: 40, height: 4, backgroundColor: Colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
+  modalTitle: { fontSize: 20, fontWeight: '700', color: Colors.text },
+  modalInput: { height: 64, backgroundColor: Colors.background, borderRadius: Radius.lg, borderWidth: 2, borderColor: Colors.border, paddingHorizontal: 20, fontSize: 28, fontWeight: '600', color: Colors.text, textAlign: 'center' },
+  modalHint: { fontSize: 13, color: Colors.textSecondary, textAlign: 'center', marginTop: 8, marginBottom: 24 },
+  modalSaveBtn: { backgroundColor: Colors.button, borderRadius: Radius.xl, paddingVertical: 18, alignItems: 'center' },
   modalSaveBtnText: { color: '#FFF', fontSize: 17, fontWeight: '700' },
 });

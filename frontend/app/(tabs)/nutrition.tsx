@@ -1,59 +1,183 @@
-import { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Image, Modal, Platform, Dimensions, ActivityIndicator, FlatList } from 'react-native';
+import React, { useEffect, useState, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Image, Modal, Platform, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { CameraView, useCameraPermissions, BarcodeScanningResult } from 'expo-camera';
-import { Colors, Spacing, Radius } from '../../src/utils/theme';
+import Animated, { 
+  FadeIn, FadeInDown, FadeInUp, FadeOut, 
+  useSharedValue, useAnimatedStyle, withSpring, withTiming,
+  Layout, SlideInRight, SlideOutRight
+} from 'react-native-reanimated';
+import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
+import { Colors, Spacing, Radius, Shadows } from '../../src/utils/theme';
 import { api } from '../../src/utils/api';
 
-const { width: SW, height: SH } = Dimensions.get('window');
+const { width: SW } = Dimensions.get('window');
+const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
-function MacroBar({ label, current, target, color }: { label: string; current: number; target: number; color: string }) {
-  const pct = Math.min(current / target, 1);
-  return (
-    <View style={mbS.w}><View style={mbS.r}><Text style={mbS.l}>{label}</Text><Text style={mbS.v}>{current}/{target}q</Text></View>
-    <View style={mbS.bg}><View style={[mbS.f, { width: `${pct*100}%`, backgroundColor: color }]} /></View></View>
-  );
-}
-const mbS = StyleSheet.create({ w:{marginBottom:12}, r:{flexDirection:'row',justifyContent:'space-between',marginBottom:4}, l:{fontSize:14,color:Colors.textSecondary}, v:{fontSize:14,fontWeight:'600',color:Colors.text}, bg:{height:8,backgroundColor:Colors.border,borderRadius:4}, f:{height:8,borderRadius:4} });
-
-const skipReasons = ['Ac deyildim', 'Bəyənmədim', 'Başqa bir şey yedim', 'Vaxtım olmadı'];
-
-// Meal circle component for horizontal scroll
-function MealCircle({ meal, onPress, onImagePress }: { meal: any; onPress: () => void; onImagePress: () => void }) {
-  const mealLabels: any = { breakfast: 'Səhər', lunch: 'Nahar', dinner: 'Şam' };
-  const statusColors: any = { 
-    eaten: Colors.success, 
-    pending: Colors.warning, 
-    delivered: '#3B82F6' 
-  };
-  const borderColor = meal.status === 'eaten' ? Colors.success : 
-                      meal.delivery_status === 'delivered' ? '#3B82F6' : Colors.warning;
+// Animated Macro Ring
+function MacroRing({ size, progress, color, label, current, target }: any) {
+  const strokeWidth = 6;
+  const r = (size - strokeWidth) / 2;
+  const circ = 2 * Math.PI * r;
+  const offset = circ - (Math.min(progress, 1) * circ);
   
   return (
-    <TouchableOpacity style={st.mealCircleWrap} onPress={onPress}>
-      <TouchableOpacity onPress={onImagePress} activeOpacity={0.8}>
-        <View style={[st.mealCircleRing, { borderColor }]}>
-          {meal.image ? (
-            <Image source={{ uri: meal.image }} style={st.mealCircleImg} />
-          ) : (
-            <View style={st.mealCirclePlaceholder}>
-              <Ionicons name="restaurant" size={24} color={Colors.textSecondary} />
-            </View>
-          )}
-          {meal.status === 'eaten' && (
-            <View style={st.mealCircleCheck}>
-              <Ionicons name="checkmark-circle" size={20} color={Colors.success} />
-            </View>
-          )}
+    <View style={{ alignItems: 'center' }}>
+      <View style={{ width: size, height: size }}>
+        <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
+          <Circle cx={size/2} cy={size/2} r={r} stroke={Colors.borderLight} strokeWidth={strokeWidth} fill="none" />
+          <Circle cx={size/2} cy={size/2} r={r} stroke={color} strokeWidth={strokeWidth} fill="none" strokeDasharray={`${circ}`} strokeDashoffset={offset} strokeLinecap="round" />
+        </Svg>
+        <View style={StyleSheet.absoluteFill}>
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: Colors.text }}>{current}</Text>
+          </View>
         </View>
-      </TouchableOpacity>
-      <Text style={st.mealCircleLabel}>{mealLabels[meal.type]}</Text>
-      <Text style={st.mealCircleCal}>{meal.calories} kkal</Text>
-    </TouchableOpacity>
+      </View>
+      <Text style={{ fontSize: 12, fontWeight: '600', color: Colors.textSecondary, marginTop: 6 }}>{label}</Text>
+      <Text style={{ fontSize: 11, color: Colors.textLight }}>{target}q</Text>
+    </View>
   );
 }
+
+// Meal Card Component with Animation
+function MealCard({ meal, isExpanded, onToggle, onEat, onSkip, onImagePress, labels, times, deliveryLabels, index }: any) {
+  const scale = useSharedValue(1);
+  const expandHeight = useSharedValue(0);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View 
+      entering={FadeInUp.delay(200 + index * 100).springify()}
+      layout={Layout.springify()}
+    >
+      <AnimatedTouchable 
+        style={[st.mealCard, animatedStyle]} 
+        onPress={onToggle}
+        onPressIn={() => { scale.value = withSpring(0.98); }}
+        onPressOut={() => { scale.value = withSpring(1); }}
+        activeOpacity={1}
+      >
+        {/* Header */}
+        <View style={st.mealHeader}>
+          <TouchableOpacity onPress={onImagePress} activeOpacity={0.8}>
+            <View style={[st.mealCircle, meal.status === 'eaten' && st.mealCircleEaten]}>
+              {meal.image ? (
+                <Image source={{ uri: meal.image }} style={st.mealCircleImg} />
+              ) : (
+                <Ionicons name="restaurant" size={24} color={Colors.textLight} />
+              )}
+              {meal.status === 'eaten' && (
+                <View style={st.mealCheckBadge}>
+                  <Ionicons name="checkmark" size={12} color="#FFF" />
+                </View>
+              )}
+            </View>
+          </TouchableOpacity>
+          
+          <View style={st.mealInfo}>
+            <View style={st.mealTitleRow}>
+              <Text style={st.mealType}>{labels[meal.type]}</Text>
+              <Text style={st.mealTime}>{times[meal.type]}</Text>
+            </View>
+            <Text style={st.mealName} numberOfLines={1}>{meal.name}</Text>
+            <View style={st.mealMacroRow}>
+              <Text style={st.mealCal}>{meal.calories} kkal</Text>
+              <Text style={st.mealMacros}>Z:{meal.protein}q · K:{meal.carbs}q · Y:{meal.fat}q</Text>
+            </View>
+          </View>
+          
+          <View style={[st.statusBadge, 
+            meal.status === 'eaten' && st.statusEaten,
+            meal.delivery_status === 'delivered' && meal.status !== 'eaten' && st.statusDelivered
+          ]}>
+            <Text style={[st.statusText,
+              meal.status === 'eaten' && st.statusTextEaten,
+              meal.delivery_status === 'delivered' && meal.status !== 'eaten' && st.statusTextDelivered
+            ]}>
+              {meal.status === 'eaten' ? '✓ Yedim' : deliveryLabels[meal.delivery_status]}
+            </Text>
+          </View>
+        </View>
+
+        {/* Expanded Content */}
+        {isExpanded && (
+          <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} style={st.mealExpanded}>
+            {/* Large image */}
+            {meal.image && (
+              <TouchableOpacity onPress={onImagePress} activeOpacity={0.9}>
+                <Image source={{ uri: meal.image }} style={st.mealExpandedImg} />
+              </TouchableOpacity>
+            )}
+            
+            {/* Ingredients */}
+            {meal.ingredients && (
+              <View style={st.ingredientsSection}>
+                <Text style={st.ingredientsTitle}>İnqrediyentlər</Text>
+                <View style={st.ingredientsList}>
+                  {meal.ingredients.map((ing: string, i: number) => (
+                    <View key={i} style={st.ingredientItem}>
+                      <View style={st.ingredientDot} />
+                      <Text style={st.ingredientText}>{ing}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+            
+            {/* Allergens */}
+            {meal.allergens?.length > 0 && (
+              <View style={st.allergensRow}>
+                <Ionicons name="warning-outline" size={14} color={Colors.warning} />
+                {meal.allergens.map((a: string, i: number) => (
+                  <View key={i} style={st.allergenChip}>
+                    <Text style={st.allergenText}>{a}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+            
+            {/* Actions */}
+            {meal.status !== 'eaten' && meal.status !== 'skipped' && (
+              <View style={st.actionsRow}>
+                <TouchableOpacity style={st.eatBtn} onPress={onEat} activeOpacity={0.8}>
+                  <Ionicons name={meal.delivery_status === 'delivered' ? 'barcode-outline' : 'checkmark-circle'} size={20} color="#FFF" />
+                  <Text style={st.eatBtnText}>{meal.delivery_status === 'delivered' ? 'Skan et' : 'Yedim'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={st.skipBtn} onPress={onSkip} activeOpacity={0.8}>
+                  <Text style={st.skipBtnText}>Buraxdım</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+            
+            {/* Rating (if eaten) */}
+            {meal.status === 'eaten' && (
+              <View style={st.ratingSection}>
+                <Text style={st.ratingTitle}>Yemeyi qiymətləndirin</Text>
+                <View style={st.ratingStars}>
+                  {[1,2,3,4,5].map(star => (
+                    <TouchableOpacity key={star} onPress={() => {
+                      if (Platform.OS === 'ios') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    }}>
+                      <Ionicons name="star" size={28} color={star <= 4 ? Colors.warning : Colors.borderLight} />
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            )}
+          </Animated.View>
+        )}
+      </AnimatedTouchable>
+    </Animated.View>
+  );
+}
+
+const skipReasons = ['Ac deyildim', 'Bəyənmədim', 'Başqa bir şey yedim', 'Vaxtım olmadı'];
 
 export default function NutritionScreen() {
   const [meals, setMeals] = useState<any[]>([]);
@@ -62,56 +186,45 @@ export default function NutritionScreen() {
   const [expandedMeal, setExpandedMeal] = useState<string|null>(null);
   const [imageModal, setImageModal] = useState<string|null>(null);
   const [skipModal, setSkipModal] = useState<string|null>(null);
-  
-  // Barcode scanner states
   const [scannerModal, setScannerModal] = useState<string|null>(null);
   const [scanned, setScanned] = useState(false);
   const [scanSuccess, setScanSuccess] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
 
   const loadData = useCallback(async () => {
-    try { const [m, d] = await Promise.all([api.getTodayMeals(), api.getToday()]); setMeals(m); setDaily(d); } catch {}
+    try { 
+      const [m, d] = await Promise.all([api.getTodayMeals(), api.getToday()]); 
+      setMeals(m); 
+      setDaily(d); 
+    } catch {}
   }, []);
+  
   useEffect(() => { loadData(); }, []);
-  async function onRefresh() { setRefreshing(true); await loadData(); setRefreshing(false); }
+  
+  async function onRefresh() { 
+    setRefreshing(true); 
+    await loadData(); 
+    setRefreshing(false); 
+  }
 
-  // Open barcode scanner for meal confirmation
   function openBarcodeScanner(mealId: string) {
     setScanned(false);
     setScanSuccess(false);
     setScannerModal(mealId);
   }
 
-  // Handle barcode scanned
   const handleBarcodeScanned = async ({ type, data }: BarcodeScanningResult) => {
     if (scanned || !scannerModal) return;
     setScanned(true);
-    
-    // Haptic feedback
-    if (Platform.OS === 'ios') {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    }
-    
-    // Show success animation
+    if (Platform.OS === 'ios') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setScanSuccess(true);
-    
-    // Wait a moment to show success state
     setTimeout(async () => {
-      try {
-        await api.confirmMeal(scannerModal, 'eaten');
-        loadData();
-      } catch {}
-      
-      // Close scanner after short delay
-      setTimeout(() => {
-        setScannerModal(null);
-        setScanSuccess(false);
-        setScanned(false);
-      }, 800);
-    }, 500);
+      try { await api.confirmMeal(scannerModal, 'eaten'); loadData(); } catch {}
+      setTimeout(() => { setScannerModal(null); setScanSuccess(false); setScanned(false); }, 600);
+    }, 400);
   };
 
-  async function confirmMealWithoutScan(mealId: string) {
+  async function confirmMeal(mealId: string) {
     if (Platform.OS === 'ios') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     try { await api.confirmMeal(mealId, 'eaten'); loadData(); } catch {}
   }
@@ -121,74 +234,60 @@ export default function NutritionScreen() {
   }
 
   const mealLabels: any = { breakfast: 'Səhər yeməyi', lunch: 'Nahar', dinner: 'Şam yeməyi' };
-  const mealTimes: any = { breakfast: '08:00-10:00', lunch: '12:00-14:00', dinner: '18:00-20:00' };
-  const deliveryLabels: any = { pending: 'Gözlənilir', preparing: 'Hazırlanır', shipped: 'Göndərildi', delivering: 'Yolda', delivered: 'Çatdırıldı' };
-
-  // Sort meals by type order
+  const mealTimes: any = { breakfast: '08:00 - 10:00', lunch: '12:00 - 14:00', dinner: '18:00 - 20:00' };
+  const deliveryLabels: any = { pending: 'Gözlənilir', preparing: 'Hazırlanır', shipped: 'Yolda', delivering: 'Çatdırılır', delivered: 'Çatdı' };
   const orderedMeals = ['breakfast', 'lunch', 'dinner'].map(type => meals.find(m => m.type === type)).filter(Boolean);
+
+  const calPercent = Math.round(((daily?.calories_consumed || 0) / (daily?.calories_target || 2000)) * 100);
 
   return (
     <SafeAreaView style={st.container}>
-      {/* Image fullscreen modal - Instagram style */}
+      {/* Image Modal */}
       <Modal visible={!!imageModal} transparent animationType="fade">
-        <View style={st.imgModalBg}>
-          <SafeAreaView style={st.imgModalHeader}>
-            <TouchableOpacity style={st.imgModalCloseBtn} onPress={() => setImageModal(null)}>
-              <Ionicons name="close" size={28} color="#FFF" />
-            </TouchableOpacity>
-          </SafeAreaView>
-          <View style={st.imgModalContent}>
-            {imageModal && (
-              <Image 
-                source={{ uri: imageModal }} 
-                style={st.imgModalImg} 
-                resizeMode="cover" 
-              />
-            )}
-          </View>
-          <View style={st.imgModalFooter}>
-            <Text style={st.imgModalHint}>Bağlamaq üçün toxunun</Text>
-          </View>
-          <TouchableOpacity 
-            style={StyleSheet.absoluteFill} 
-            onPress={() => setImageModal(null)} 
-            activeOpacity={1}
-          />
-        </View>
+        <TouchableOpacity style={st.imgModal} onPress={() => setImageModal(null)} activeOpacity={1}>
+          <Animated.View entering={FadeIn} style={st.imgModalContent}>
+            {imageModal && <Image source={{ uri: imageModal }} style={st.imgModalImg} resizeMode="cover" />}
+          </Animated.View>
+          <TouchableOpacity style={st.imgModalClose} onPress={() => setImageModal(null)}>
+            <Ionicons name="close-circle" size={36} color="#FFF" />
+          </TouchableOpacity>
+        </TouchableOpacity>
       </Modal>
 
-      {/* Skip reason modal */}
+      {/* Skip Reason Modal */}
       <Modal visible={!!skipModal} transparent animationType="slide">
         <View style={st.skipOverlay}>
-          <View style={st.skipContent}>
-            <Text style={st.skipTitle}>Səbəb qeyd edin</Text>
+          <Animated.View entering={FadeInUp.springify()} style={st.skipContent}>
+            <View style={st.skipHandle} />
+            <Text style={st.skipTitle}>Niyə buraxdınız?</Text>
             {skipReasons.map((r, i) => (
-              <TouchableOpacity testID={`skip-reason-${i}`} key={i} style={st.skipOption} onPress={() => skipMeal(skipModal!, r)}>
+              <TouchableOpacity key={i} style={st.skipOption} onPress={() => skipMeal(skipModal!, r)}>
                 <Text style={st.skipOptionText}>{r}</Text>
+                <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
               </TouchableOpacity>
             ))}
-            <TouchableOpacity style={st.skipCancel} onPress={() => setSkipModal(null)}><Text style={st.skipCancelText}>Ləğv et</Text></TouchableOpacity>
-          </View>
+            <TouchableOpacity style={st.skipCancel} onPress={() => setSkipModal(null)}>
+              <Text style={st.skipCancelText}>Ləğv et</Text>
+            </TouchableOpacity>
+          </Animated.View>
         </View>
       </Modal>
 
       {/* Barcode Scanner Modal */}
       <Modal visible={!!scannerModal} animationType="slide" presentationStyle="fullScreen">
         <View style={st.scannerContainer}>
-          {/* Header */}
           <SafeAreaView style={st.scannerHeader}>
-            <TouchableOpacity testID="close-scanner" style={st.scannerCloseBtn} onPress={() => { setScannerModal(null); setScanned(false); setScanSuccess(false); }}>
+            <TouchableOpacity style={st.scannerCloseBtn} onPress={() => { setScannerModal(null); setScanned(false); setScanSuccess(false); }}>
               <Ionicons name="close" size={28} color="#FFF" />
             </TouchableOpacity>
             <Text style={st.scannerTitle}>Barkodu skan edin</Text>
             <View style={{ width: 44 }} />
           </SafeAreaView>
 
-          {/* Camera View */}
           {!permission?.granted ? (
             <View style={st.permissionContainer}>
               <Ionicons name="camera-outline" size={64} color="#FFF" />
-              <Text style={st.permissionText}>Barkod skan etmək üçün kamera icazəsi lazımdır</Text>
+              <Text style={st.permissionText}>Kamera icazəsi lazımdır</Text>
               <TouchableOpacity style={st.permissionBtn} onPress={requestPermission}>
                 <Text style={st.permissionBtnText}>İcazə ver</Text>
               </TouchableOpacity>
@@ -196,25 +295,17 @@ export default function NutritionScreen() {
           ) : (
             <CameraView
               style={StyleSheet.absoluteFill}
-              barcodeScannerSettings={{
-                barcodeTypes: ['qr', 'ean13', 'ean8', 'code128', 'code39', 'upc_a', 'upc_e']
-              }}
+              barcodeScannerSettings={{ barcodeTypes: ['qr', 'ean13', 'ean8', 'code128', 'code39', 'upc_a', 'upc_e'] }}
               onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
             />
           )}
 
-          {/* Scanner overlay */}
           <View style={st.scannerOverlay}>
             <View style={st.scannerTop} />
             <View style={st.scannerMiddle}>
               <View style={st.scannerSide} />
               <View style={[st.scannerFrame, scanSuccess && st.scannerFrameSuccess]}>
-                {scanSuccess && (
-                  <View style={st.successIcon}>
-                    <Ionicons name="checkmark-circle" size={80} color={Colors.success} />
-                  </View>
-                )}
-                {/* Corner markers */}
+                {scanSuccess && <Ionicons name="checkmark-circle" size={80} color={Colors.success} />}
                 <View style={[st.corner, st.cornerTL]} />
                 <View style={[st.corner, st.cornerTR]} />
                 <View style={[st.corner, st.cornerBL]} />
@@ -223,23 +314,10 @@ export default function NutritionScreen() {
               <View style={st.scannerSide} />
             </View>
             <View style={st.scannerBottom}>
-              <Text style={st.scannerHint}>
-                {scanSuccess ? 'Təsdiqləndi!' : 'Yemək qutusunun üzərindəki barkodu çərçivəyə tutun'}
-              </Text>
-              
-              {/* Skip scan option */}
+              <Text style={st.scannerHint}>{scanSuccess ? 'Təsdiqləndi!' : 'Yemək qutusundakı barkodu çərçivəyə tutun'}</Text>
               {!scanSuccess && (
-                <TouchableOpacity 
-                  testID="skip-scan-btn" 
-                  style={st.skipScanBtn} 
-                  onPress={() => {
-                    if (scannerModal) {
-                      confirmMealWithoutScan(scannerModal);
-                      setScannerModal(null);
-                    }
-                  }}
-                >
-                  <Text style={st.skipScanText}>Skansız təsdiqlə</Text>
+                <TouchableOpacity style={st.skipScanBtn} onPress={() => { if (scannerModal) { confirmMeal(scannerModal); setScannerModal(null); } }}>
+                  <Text style={st.skipScanText}>Skansız davam et</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -247,100 +325,90 @@ export default function NutritionScreen() {
         </View>
       </Modal>
 
-      <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />} showsVerticalScrollIndicator={false}>
-        <Text style={st.title}>Qidalanma</Text>
-        
-        {/* Meal circles - horizontal scroll */}
-        <View style={st.mealCirclesSection}>
-          <Text style={st.sectionSubtitle}>Bu günün yeməkləri</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.mealCirclesRow}>
-            {orderedMeals.map((meal: any) => (
-              <MealCircle 
-                key={meal.id} 
-                meal={meal} 
-                onPress={() => setExpandedMeal(expandedMeal === meal.id ? null : meal.id)}
-                onImagePress={() => meal.image && setImageModal(meal.image)}
-              />
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* Macro card */}
-        <View style={st.macroCard}>
-          <MacroBar label="Zülal" current={daily?.protein_consumed||0} target={daily?.protein_target||120} color={Colors.success} />
-          <MacroBar label="Karbohidrat" current={daily?.carb_consumed||0} target={daily?.carb_target||200} color={Colors.warning} />
-          <MacroBar label="Yağ" current={daily?.fat_consumed||0} target={daily?.fat_target||55} color={Colors.coral} />
-          <View style={st.calRow}><Text style={st.calLbl}>Kalori: {daily?.calories_consumed||0} / {daily?.calories_target||2000} kkal</Text><Text style={st.calPct}>{Math.round(((daily?.calories_consumed||0)/(daily?.calories_target||2000))*100)}%</Text></View>
-        </View>
-
-        {/* Detailed meal cards */}
-        <Text style={st.sectionTitle}>Yemək detalları</Text>
-        {orderedMeals.map((meal: any) => (
-          <TouchableOpacity testID={`meal-card-${meal.type}`} key={meal.id} style={st.mealCard} onPress={() => setExpandedMeal(expandedMeal===meal.id ? null : meal.id)} activeOpacity={0.8}>
-            {/* Header with circular image */}
-            <View style={st.mealHeader}>
-              <TouchableOpacity onPress={() => meal.image && setImageModal(meal.image)}>
-                <View style={[st.mealHeaderCircle, meal.status === 'eaten' && st.mealHeaderCircleEaten]}>
-                  {meal.image ? (
-                    <Image source={{ uri: meal.image }} style={st.mealHeaderImg} />
-                  ) : (
-                    <Ionicons name="restaurant" size={24} color={Colors.textSecondary} />
-                  )}
-                </View>
-              </TouchableOpacity>
-              <View style={st.mealInfo}>
-                <Text style={st.mealTime}>{mealLabels[meal.type]} · {mealTimes[meal.type]}</Text>
-                <Text style={st.mealName}>{meal.name}</Text>
-                <Text style={st.mealCals}>{meal.calories} kkal · Z:{meal.protein}q · K:{meal.carbs}q · Y:{meal.fat}q</Text>
-              </View>
-              <View style={[st.statusPill, meal.status==='eaten' && st.statusEaten, meal.delivery_status==='delivered' && meal.status!=='eaten' && st.statusDelivered]}>
-                <Text style={[st.statusText, meal.status==='eaten' && st.statusEatenText, meal.delivery_status==='delivered' && meal.status!=='eaten' && st.statusDeliveredText]}>
-                  {meal.status==='eaten' ? 'Yedim' : deliveryLabels[meal.delivery_status]}
-                </Text>
-              </View>
+      <ScrollView 
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />} 
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={st.scrollContent}
+      >
+        {/* Header */}
+        <Animated.View entering={FadeInDown.delay(100)} style={st.header}>
+          <Text style={st.title}>Qidalanma</Text>
+          <View style={st.calorieSummary}>
+            <Text style={st.calorieText}>{daily?.calories_consumed || 0} / {daily?.calories_target || 2000} kkal</Text>
+            <View style={[st.calorieBadge, calPercent >= 100 && st.calorieBadgeFull]}>
+              <Text style={[st.caloriePercent, calPercent >= 100 && st.caloriePercentFull]}>{calPercent}%</Text>
             </View>
+          </View>
+        </Animated.View>
 
-            {expandedMeal===meal.id && (
-              <View style={st.mealExpanded}>
-                {/* Large image preview */}
-                {meal.image && (
-                  <TouchableOpacity onPress={() => setImageModal(meal.image)}>
-                    <Image source={{ uri: meal.image }} style={st.mealExpandedImg} />
-                  </TouchableOpacity>
-                )}
-                
-                {meal.ingredients && <View style={st.ingSection}>
-                  <Text style={st.ingTitle}>İnqrediyentlər:</Text>
-                  {meal.ingredients.map((ing: string, i: number) => <Text key={i} style={st.ingItem}>• {ing}</Text>)}
-                </View>}
-                {meal.allergens?.length > 0 && <View style={st.allergenRow}>{meal.allergens.map((a: string, i: number) => <View key={i} style={st.allergenChip}><Text style={st.allergenText}>{a}</Text></View>)}</View>}
-                {meal.status !== 'eaten' && meal.status !== 'skipped' && (
-                  <View style={st.actionRow}>
-                    {/* Yedim button - opens barcode scanner when delivered */}
-                    <TouchableOpacity 
-                      testID={`eat-${meal.type}`} 
-                      style={st.eatBtn} 
-                      onPress={() => {
-                        if (meal.delivery_status === 'delivered') {
-                          openBarcodeScanner(meal.id);
-                        } else {
-                          confirmMealWithoutScan(meal.id);
-                        }
-                      }}
-                    >
-                      <Ionicons name={meal.delivery_status === 'delivered' ? 'barcode-outline' : 'checkmark'} size={18} color="#FFF" />
-                      <Text style={st.eatBtnText}>{meal.delivery_status === 'delivered' ? 'Skan et & Yedim' : 'Yedim'}</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity testID={`skip-${meal.type}`} style={st.skipBtn} onPress={() => setSkipModal(meal.id)}>
-                      <Text style={st.skipBtnText}>Buraxdım</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-            )}
-          </TouchableOpacity>
-        ))}
-        <View style={{height:24}} />
+        {/* Macros Section */}
+        <Animated.View entering={FadeInUp.delay(150).springify()} style={st.macrosCard}>
+          <View style={st.macrosHeader}>
+            <Text style={st.macrosTitle}>Makrolar</Text>
+            <TouchableOpacity>
+              <Text style={st.macrosLink}>Ətraflı →</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={st.macrosGrid}>
+            <MacroRing 
+              size={70} 
+              progress={(daily?.protein_consumed || 0) / (daily?.protein_target || 120)} 
+              color={Colors.success} 
+              label="Zülal" 
+              current={daily?.protein_consumed || 0} 
+              target={daily?.protein_target || 120} 
+            />
+            <MacroRing 
+              size={70} 
+              progress={(daily?.carb_consumed || 0) / (daily?.carb_target || 200)} 
+              color={Colors.warning} 
+              label="Karbo" 
+              current={daily?.carb_consumed || 0} 
+              target={daily?.carb_target || 200} 
+            />
+            <MacroRing 
+              size={70} 
+              progress={(daily?.fat_consumed || 0) / (daily?.fat_target || 55)} 
+              color={Colors.coral} 
+              label="Yağ" 
+              current={daily?.fat_consumed || 0} 
+              target={daily?.fat_target || 55} 
+            />
+          </View>
+        </Animated.View>
+
+        {/* Meals Section */}
+        <View style={st.mealsSection}>
+          <Text style={st.sectionTitle}>Bu günün yeməkləri</Text>
+          {orderedMeals.map((meal: any, index: number) => (
+            <MealCard
+              key={meal.id}
+              meal={meal}
+              index={index}
+              isExpanded={expandedMeal === meal.id}
+              onToggle={() => setExpandedMeal(expandedMeal === meal.id ? null : meal.id)}
+              onEat={() => meal.delivery_status === 'delivered' ? openBarcodeScanner(meal.id) : confirmMeal(meal.id)}
+              onSkip={() => setSkipModal(meal.id)}
+              onImagePress={() => meal.image && setImageModal(meal.image)}
+              labels={mealLabels}
+              times={mealTimes}
+              deliveryLabels={deliveryLabels}
+            />
+          ))}
+        </View>
+
+        {/* Tips Card */}
+        <Animated.View entering={FadeInUp.delay(500).springify()} style={st.tipCard}>
+          <View style={st.tipIcon}>
+            <Ionicons name="bulb" size={24} color={Colors.warning} />
+          </View>
+          <View style={st.tipContent}>
+            <Text style={st.tipTitle}>Günün ipucu</Text>
+            <Text style={st.tipText}>Yeməkdən 30 dəqiqə əvvəl su için. Bu həzmi yaxşılaşdırır və doyma hissini artırır.</Text>
+          </View>
+        </Animated.View>
+
+        <View style={{ height: 100 }} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -348,79 +416,89 @@ export default function NutritionScreen() {
 
 const st = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  title: { fontSize: 28, fontWeight: 'bold', color: Colors.text, paddingHorizontal: Spacing.lg, paddingTop: 12, marginBottom: 8 },
-  sectionSubtitle: { fontSize: 15, fontWeight: '600', color: Colors.textSecondary, paddingHorizontal: Spacing.lg, marginBottom: 12 },
-  sectionTitle: { fontSize: 18, fontWeight: 'bold', color: Colors.text, paddingHorizontal: Spacing.lg, marginBottom: 12, marginTop: 8 },
+  scrollContent: { paddingBottom: 20 },
   
-  // Meal circles section
-  mealCirclesSection: { marginBottom: 16 },
-  mealCirclesRow: { paddingHorizontal: Spacing.lg, gap: 20 },
-  mealCircleWrap: { alignItems: 'center', width: 80 },
-  mealCircleRing: { width: 72, height: 72, borderRadius: 36, borderWidth: 3, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFF' },
-  mealCircleImg: { width: 62, height: 62, borderRadius: 31 },
-  mealCirclePlaceholder: { width: 62, height: 62, borderRadius: 31, backgroundColor: Colors.border, justifyContent: 'center', alignItems: 'center' },
-  mealCircleCheck: { position: 'absolute', bottom: -2, right: -2, backgroundColor: '#FFF', borderRadius: 10 },
-  mealCircleLabel: { fontSize: 13, fontWeight: '600', color: Colors.text, marginTop: 6 },
-  mealCircleCal: { fontSize: 11, color: Colors.textSecondary },
+  header: { paddingHorizontal: Spacing.xl, paddingTop: 12, marginBottom: 20 },
+  title: { fontSize: 28, fontWeight: '700', color: Colors.text },
+  calorieSummary: { flexDirection: 'row', alignItems: 'center', marginTop: 8, gap: 12 },
+  calorieText: { fontSize: 16, fontWeight: '600', color: Colors.textSecondary },
+  calorieBadge: { backgroundColor: Colors.primaryLight, paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.pill },
+  calorieBadgeFull: { backgroundColor: Colors.success },
+  caloriePercent: { fontSize: 13, fontWeight: '700', color: Colors.button },
+  caloriePercentFull: { color: '#FFF' },
   
-  macroCard: { marginHorizontal: Spacing.lg, backgroundColor: Colors.card, borderRadius: Radius.xl, padding: 20, marginBottom: 16 },
-  calRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
-  calLbl: { fontSize: 15, fontWeight: '600', color: Colors.text },
-  calPct: { fontSize: 15, fontWeight: '700', color: Colors.primary },
+  macrosCard: { marginHorizontal: Spacing.xl, backgroundColor: Colors.card, borderRadius: Radius.xxl, padding: 20, marginBottom: 20, ...Shadows.sm },
+  macrosHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  macrosTitle: { fontSize: 16, fontWeight: '600', color: Colors.text },
+  macrosLink: { fontSize: 13, fontWeight: '600', color: Colors.primary },
+  macrosGrid: { flexDirection: 'row', justifyContent: 'space-around' },
   
-  mealCard: { marginHorizontal: Spacing.lg, backgroundColor: Colors.card, borderRadius: Radius.xl, overflow: 'hidden', marginBottom: 12 },
-  mealHeader: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
-  mealHeaderCircle: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: Colors.warning, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFF' },
-  mealHeaderCircleEaten: { borderColor: Colors.success },
-  mealHeaderImg: { width: 48, height: 48, borderRadius: 24 },
+  mealsSection: { paddingHorizontal: Spacing.xl, marginBottom: 20 },
+  sectionTitle: { fontSize: 18, fontWeight: '700', color: Colors.text, marginBottom: 16 },
+  
+  mealCard: { backgroundColor: Colors.card, borderRadius: Radius.xl, marginBottom: 12, overflow: 'hidden', ...Shadows.sm },
+  mealHeader: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 14 },
+  mealCircle: { width: 60, height: 60, borderRadius: 30, borderWidth: 2, borderColor: Colors.warning, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFF' },
+  mealCircleEaten: { borderColor: Colors.success },
+  mealCircleImg: { width: 52, height: 52, borderRadius: 26 },
+  mealCheckBadge: { position: 'absolute', bottom: -2, right: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: Colors.success, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#FFF' },
   mealInfo: { flex: 1 },
+  mealTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  mealType: { fontSize: 15, fontWeight: '700', color: Colors.text },
   mealTime: { fontSize: 12, color: Colors.textSecondary },
-  mealName: { fontSize: 15, fontWeight: '600', color: Colors.text, marginTop: 2 },
-  mealCals: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
-  statusPill: { backgroundColor: '#FEF3C7', borderRadius: Radius.pill, paddingVertical: 4, paddingHorizontal: 10 },
-  statusEaten: { backgroundColor: '#D1FAE5' },
-  statusDelivered: { backgroundColor: '#DBEAFE' },
+  mealName: { fontSize: 13, color: Colors.textSecondary, marginTop: 2 },
+  mealMacroRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4, gap: 8 },
+  mealCal: { fontSize: 14, fontWeight: '700', color: Colors.primary },
+  mealMacros: { fontSize: 11, color: Colors.textLight },
+  statusBadge: { backgroundColor: Colors.warningLight, paddingHorizontal: 10, paddingVertical: 5, borderRadius: Radius.pill },
+  statusEaten: { backgroundColor: Colors.successLight },
+  statusDelivered: { backgroundColor: Colors.infoLight },
   statusText: { fontSize: 11, fontWeight: '600', color: Colors.warning },
-  statusEatenText: { color: Colors.success },
-  statusDeliveredText: { color: '#2563EB' },
+  statusTextEaten: { color: Colors.success },
+  statusTextDelivered: { color: Colors.info },
   
-  mealExpanded: { paddingHorizontal: 16, paddingBottom: 16, borderTopWidth: 1, borderTopColor: Colors.border },
-  mealExpandedImg: { width: '100%', height: 180, borderRadius: Radius.lg, marginTop: 12, marginBottom: 12 },
-  ingSection: { marginBottom: 12 },
-  ingTitle: { fontSize: 14, fontWeight: '700', color: Colors.text, marginBottom: 6 },
-  ingItem: { fontSize: 14, color: Colors.textSecondary, lineHeight: 22 },
-  allergenRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
-  allergenChip: { backgroundColor: '#FEF3C7', borderRadius: Radius.pill, paddingVertical: 4, paddingHorizontal: 10 },
-  allergenText: { fontSize: 12, fontWeight: '500', color: Colors.warning },
-  actionRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
-  eatBtn: { flex: 1, flexDirection: 'row', backgroundColor: Colors.button, borderRadius: Radius.lg, paddingVertical: 12, justifyContent: 'center', alignItems: 'center', gap: 6 },
+  mealExpanded: { borderTopWidth: 1, borderTopColor: Colors.borderLight, padding: 16 },
+  mealExpandedImg: { width: '100%', height: 180, borderRadius: Radius.lg, marginBottom: 16 },
+  ingredientsSection: { marginBottom: 16 },
+  ingredientsTitle: { fontSize: 14, fontWeight: '700', color: Colors.text, marginBottom: 10 },
+  ingredientsList: {},
+  ingredientItem: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
+  ingredientDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.primary, marginRight: 10 },
+  ingredientText: { fontSize: 14, color: Colors.textSecondary },
+  allergensRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
+  allergenChip: { backgroundColor: Colors.warningLight, paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.pill },
+  allergenText: { fontSize: 11, fontWeight: '600', color: Colors.warning },
+  
+  actionsRow: { flexDirection: 'row', gap: 12 },
+  eatBtn: { flex: 1, flexDirection: 'row', backgroundColor: Colors.button, borderRadius: Radius.lg, paddingVertical: 14, justifyContent: 'center', alignItems: 'center', gap: 8 },
   eatBtnText: { color: '#FFF', fontSize: 15, fontWeight: '600' },
-  skipBtn: { flex: 1, backgroundColor: '#FFF', borderRadius: Radius.lg, paddingVertical: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: Colors.border },
+  skipBtn: { flex: 1, backgroundColor: Colors.background, borderRadius: Radius.lg, paddingVertical: 14, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: Colors.border },
   skipBtnText: { color: Colors.textSecondary, fontSize: 15, fontWeight: '600' },
   
-  // Image modal - Instagram style
-  imgModalBg: { flex: 1, backgroundColor: '#000', justifyContent: 'center' },
-  imgModalHeader: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, paddingHorizontal: 16 },
-  imgModalCloseBtn: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
-  imgModalContent: { 
-    marginHorizontal: 8,
-    borderRadius: 12,
-    overflow: 'hidden',
-    aspectRatio: 1,
-  },
+  ratingSection: { marginTop: 16, alignItems: 'center' },
+  ratingTitle: { fontSize: 13, color: Colors.textSecondary, marginBottom: 8 },
+  ratingStars: { flexDirection: 'row', gap: 8 },
+  
+  tipCard: { marginHorizontal: Spacing.xl, backgroundColor: Colors.warningLight, borderRadius: Radius.xl, padding: 16, flexDirection: 'row', gap: 14 },
+  tipIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFF', justifyContent: 'center', alignItems: 'center' },
+  tipContent: { flex: 1 },
+  tipTitle: { fontSize: 14, fontWeight: '700', color: Colors.text, marginBottom: 4 },
+  tipText: { fontSize: 13, color: Colors.textSecondary, lineHeight: 20 },
+  
+  imgModal: { flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center' },
+  imgModalContent: { width: SW - 32, aspectRatio: 1, borderRadius: Radius.xl, overflow: 'hidden' },
   imgModalImg: { width: '100%', height: '100%' },
-  imgModalFooter: { position: 'absolute', bottom: 60, left: 0, right: 0, alignItems: 'center' },
-  imgModalHint: { color: 'rgba(255,255,255,0.6)', fontSize: 13 },
+  imgModalClose: { position: 'absolute', top: 60, right: 16 },
   
   skipOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' },
-  skipContent: { backgroundColor: '#FFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24 },
-  skipTitle: { fontSize: 20, fontWeight: 'bold', color: Colors.text, marginBottom: 16 },
-  skipOption: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  skipContent: { backgroundColor: Colors.card, borderTopLeftRadius: Radius.xxl, borderTopRightRadius: Radius.xxl, padding: 24, paddingBottom: 40 },
+  skipHandle: { width: 40, height: 4, backgroundColor: Colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
+  skipTitle: { fontSize: 20, fontWeight: '700', color: Colors.text, marginBottom: 20 },
+  skipOption: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
   skipOptionText: { fontSize: 16, color: Colors.text },
-  skipCancel: { paddingVertical: 14, alignItems: 'center', marginTop: 8 },
+  skipCancel: { paddingVertical: 16, alignItems: 'center', marginTop: 8 },
   skipCancelText: { fontSize: 16, color: Colors.textSecondary, fontWeight: '600' },
   
-  // Barcode Scanner styles
   scannerContainer: { flex: 1, backgroundColor: '#000' },
   scannerHeader: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8 },
   scannerCloseBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' },
@@ -431,18 +509,17 @@ const st = StyleSheet.create({
   permissionBtnText: { fontSize: 16, fontWeight: '700', color: Colors.button },
   scannerOverlay: { ...StyleSheet.absoluteFillObject, justifyContent: 'center', alignItems: 'center' },
   scannerTop: { flex: 1, width: '100%', backgroundColor: 'rgba(0,0,0,0.6)' },
-  scannerMiddle: { flexDirection: 'row', height: 280 },
+  scannerMiddle: { flexDirection: 'row', height: 260 },
   scannerSide: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
-  scannerFrame: { width: 280, height: 280, borderWidth: 2, borderColor: 'transparent', justifyContent: 'center', alignItems: 'center' },
-  scannerFrameSuccess: { borderColor: Colors.success },
-  successIcon: { position: 'absolute', zIndex: 10 },
-  corner: { position: 'absolute', width: 24, height: 24, borderColor: Colors.primary, borderWidth: 3 },
-  cornerTL: { top: 0, left: 0, borderRightWidth: 0, borderBottomWidth: 0 },
-  cornerTR: { top: 0, right: 0, borderLeftWidth: 0, borderBottomWidth: 0 },
-  cornerBL: { bottom: 0, left: 0, borderRightWidth: 0, borderTopWidth: 0 },
-  cornerBR: { bottom: 0, right: 0, borderLeftWidth: 0, borderTopWidth: 0 },
+  scannerFrame: { width: 260, height: 260, borderWidth: 0, justifyContent: 'center', alignItems: 'center' },
+  scannerFrameSuccess: { backgroundColor: 'rgba(16,185,129,0.2)' },
+  corner: { position: 'absolute', width: 30, height: 30, borderColor: Colors.primary, borderWidth: 4 },
+  cornerTL: { top: 0, left: 0, borderRightWidth: 0, borderBottomWidth: 0, borderTopLeftRadius: 8 },
+  cornerTR: { top: 0, right: 0, borderLeftWidth: 0, borderBottomWidth: 0, borderTopRightRadius: 8 },
+  cornerBL: { bottom: 0, left: 0, borderRightWidth: 0, borderTopWidth: 0, borderBottomLeftRadius: 8 },
+  cornerBR: { bottom: 0, right: 0, borderLeftWidth: 0, borderTopWidth: 0, borderBottomRightRadius: 8 },
   scannerBottom: { flex: 1, width: '100%', backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', paddingTop: 32 },
   scannerHint: { fontSize: 15, color: '#FFF', textAlign: 'center', paddingHorizontal: 32 },
-  skipScanBtn: { marginTop: 24, paddingVertical: 12, paddingHorizontal: 24, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: Radius.pill },
+  skipScanBtn: { marginTop: 24, paddingVertical: 12, paddingHorizontal: 28, backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: Radius.pill },
   skipScanText: { fontSize: 14, fontWeight: '600', color: '#FFF' },
 });
