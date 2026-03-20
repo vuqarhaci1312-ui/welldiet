@@ -20,7 +20,7 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-JWT_SECRET = "velldiet_secret_key_2025_az"
+JWT_SECRET = "velldiet_secret_key_2025_az_secure_32b!"
 JWT_ALGORITHM = "HS256"
 security = HTTPBearer()
 
@@ -227,7 +227,7 @@ async def get_today(user=Depends(get_current_user)):
             "water_ml": 0,
             "water_glasses": 0,
             "steps": 6240,
-            "weight": user.get("current_weight"),
+            "weight": user.get("current_weight", 70),
             "weight_logged": False,
             "mood": None,
             "mood_note": None,
@@ -246,7 +246,8 @@ async def get_today(user=Depends(get_current_user)):
             "sleep_hours": 6.75,
             "sleep_quality": 72,
         }
-        await db.daily_logs.insert_one({**daily, "_id": None} if False else daily)
+        insert_doc = {k: v for k, v in daily.items()}
+        await db.daily_logs.insert_one(insert_doc)
     return daily
 
 @api_router.post("/daily/water")
