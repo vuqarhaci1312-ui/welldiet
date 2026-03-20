@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Image, Modal, Platform, Dimensions, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Image, Modal, Platform, Dimensions, ActivityIndicator, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -19,6 +19,41 @@ function MacroBar({ label, current, target, color }: { label: string; current: n
 const mbS = StyleSheet.create({ w:{marginBottom:12}, r:{flexDirection:'row',justifyContent:'space-between',marginBottom:4}, l:{fontSize:14,color:Colors.textSecondary}, v:{fontSize:14,fontWeight:'600',color:Colors.text}, bg:{height:8,backgroundColor:Colors.border,borderRadius:4}, f:{height:8,borderRadius:4} });
 
 const skipReasons = ['Ac deyildim', 'Bəyənmədim', 'Başqa bir şey yedim', 'Vaxtım olmadı'];
+
+// Meal circle component for horizontal scroll
+function MealCircle({ meal, onPress, onImagePress }: { meal: any; onPress: () => void; onImagePress: () => void }) {
+  const mealLabels: any = { breakfast: 'Səhər', lunch: 'Nahar', dinner: 'Şam' };
+  const statusColors: any = { 
+    eaten: Colors.success, 
+    pending: Colors.warning, 
+    delivered: '#3B82F6' 
+  };
+  const borderColor = meal.status === 'eaten' ? Colors.success : 
+                      meal.delivery_status === 'delivered' ? '#3B82F6' : Colors.warning;
+  
+  return (
+    <TouchableOpacity style={st.mealCircleWrap} onPress={onPress}>
+      <TouchableOpacity onPress={onImagePress} activeOpacity={0.8}>
+        <View style={[st.mealCircleRing, { borderColor }]}>
+          {meal.image ? (
+            <Image source={{ uri: meal.image }} style={st.mealCircleImg} />
+          ) : (
+            <View style={st.mealCirclePlaceholder}>
+              <Ionicons name="restaurant" size={24} color={Colors.textSecondary} />
+            </View>
+          )}
+          {meal.status === 'eaten' && (
+            <View style={st.mealCircleCheck}>
+              <Ionicons name="checkmark-circle" size={20} color={Colors.success} />
+            </View>
+          )}
+        </View>
+      </TouchableOpacity>
+      <Text style={st.mealCircleLabel}>{mealLabels[meal.type]}</Text>
+      <Text style={st.mealCircleCal}>{meal.calories} kkal</Text>
+    </TouchableOpacity>
+  );
+}
 
 export default function NutritionScreen() {
   const [meals, setMeals] = useState<any[]>([]);
@@ -89,14 +124,37 @@ export default function NutritionScreen() {
   const mealTimes: any = { breakfast: '08:00-10:00', lunch: '12:00-14:00', dinner: '18:00-20:00' };
   const deliveryLabels: any = { pending: 'Gözlənilir', preparing: 'Hazırlanır', shipped: 'Göndərildi', delivering: 'Yolda', delivered: 'Çatdırıldı' };
 
+  // Sort meals by type order
+  const orderedMeals = ['breakfast', 'lunch', 'dinner'].map(type => meals.find(m => m.type === type)).filter(Boolean);
+
   return (
     <SafeAreaView style={st.container}>
-      {/* Image fullscreen modal */}
+      {/* Image fullscreen modal - Instagram style */}
       <Modal visible={!!imageModal} transparent animationType="fade">
-        <TouchableOpacity style={st.imgModalBg} onPress={() => setImageModal(null)} activeOpacity={1}>
-          {imageModal && <Image source={{ uri: imageModal }} style={st.imgModalImg} resizeMode="contain" />}
-          <TouchableOpacity style={st.imgModalClose} onPress={() => setImageModal(null)}><Ionicons name="close-circle" size={36} color="#FFF" /></TouchableOpacity>
-        </TouchableOpacity>
+        <View style={st.imgModalBg}>
+          <SafeAreaView style={st.imgModalHeader}>
+            <TouchableOpacity style={st.imgModalCloseBtn} onPress={() => setImageModal(null)}>
+              <Ionicons name="close" size={28} color="#FFF" />
+            </TouchableOpacity>
+          </SafeAreaView>
+          <View style={st.imgModalContent}>
+            {imageModal && (
+              <Image 
+                source={{ uri: imageModal }} 
+                style={st.imgModalImg} 
+                resizeMode="cover" 
+              />
+            )}
+          </View>
+          <View style={st.imgModalFooter}>
+            <Text style={st.imgModalHint}>Bağlamaq üçün toxunun</Text>
+          </View>
+          <TouchableOpacity 
+            style={StyleSheet.absoluteFill} 
+            onPress={() => setImageModal(null)} 
+            activeOpacity={1}
+          />
+        </View>
       </Modal>
 
       {/* Skip reason modal */}
@@ -191,6 +249,23 @@ export default function NutritionScreen() {
 
       <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />} showsVerticalScrollIndicator={false}>
         <Text style={st.title}>Qidalanma</Text>
+        
+        {/* Meal circles - horizontal scroll */}
+        <View style={st.mealCirclesSection}>
+          <Text style={st.sectionSubtitle}>Bu günün yeməkləri</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.mealCirclesRow}>
+            {orderedMeals.map((meal: any) => (
+              <MealCircle 
+                key={meal.id} 
+                meal={meal} 
+                onPress={() => setExpandedMeal(expandedMeal === meal.id ? null : meal.id)}
+                onImagePress={() => meal.image && setImageModal(meal.image)}
+              />
+            ))}
+          </ScrollView>
+        </View>
+
+        {/* Macro card */}
         <View style={st.macroCard}>
           <MacroBar label="Zülal" current={daily?.protein_consumed||0} target={daily?.protein_target||120} color={Colors.success} />
           <MacroBar label="Karbohidrat" current={daily?.carb_consumed||0} target={daily?.carb_target||200} color={Colors.warning} />
@@ -198,15 +273,21 @@ export default function NutritionScreen() {
           <View style={st.calRow}><Text style={st.calLbl}>Kalori: {daily?.calories_consumed||0} / {daily?.calories_target||2000} kkal</Text><Text style={st.calPct}>{Math.round(((daily?.calories_consumed||0)/(daily?.calories_target||2000))*100)}%</Text></View>
         </View>
 
-        {meals.map(meal => (
+        {/* Detailed meal cards */}
+        <Text style={st.sectionTitle}>Yemək detalları</Text>
+        {orderedMeals.map((meal: any) => (
           <TouchableOpacity testID={`meal-card-${meal.type}`} key={meal.id} style={st.mealCard} onPress={() => setExpandedMeal(expandedMeal===meal.id ? null : meal.id)} activeOpacity={0.8}>
-            {/* Meal photo */}
-            {meal.image && (
-              <TouchableOpacity testID={`meal-img-${meal.type}`} onPress={() => setImageModal(meal.image)}>
-                <Image source={{ uri: meal.image }} style={st.mealPhoto} />
-              </TouchableOpacity>
-            )}
+            {/* Header with circular image */}
             <View style={st.mealHeader}>
+              <TouchableOpacity onPress={() => meal.image && setImageModal(meal.image)}>
+                <View style={[st.mealHeaderCircle, meal.status === 'eaten' && st.mealHeaderCircleEaten]}>
+                  {meal.image ? (
+                    <Image source={{ uri: meal.image }} style={st.mealHeaderImg} />
+                  ) : (
+                    <Ionicons name="restaurant" size={24} color={Colors.textSecondary} />
+                  )}
+                </View>
+              </TouchableOpacity>
               <View style={st.mealInfo}>
                 <Text style={st.mealTime}>{mealLabels[meal.type]} · {mealTimes[meal.type]}</Text>
                 <Text style={st.mealName}>{meal.name}</Text>
@@ -221,6 +302,13 @@ export default function NutritionScreen() {
 
             {expandedMeal===meal.id && (
               <View style={st.mealExpanded}>
+                {/* Large image preview */}
+                {meal.image && (
+                  <TouchableOpacity onPress={() => setImageModal(meal.image)}>
+                    <Image source={{ uri: meal.image }} style={st.mealExpandedImg} />
+                  </TouchableOpacity>
+                )}
+                
                 {meal.ingredients && <View style={st.ingSection}>
                   <Text style={st.ingTitle}>İnqrediyentlər:</Text>
                   {meal.ingredients.map((ing: string, i: number) => <Text key={i} style={st.ingItem}>• {ing}</Text>)}
@@ -260,26 +348,45 @@ export default function NutritionScreen() {
 
 const st = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  title: { fontSize: 28, fontWeight: 'bold', color: Colors.text, paddingHorizontal: Spacing.lg, paddingTop: 12, marginBottom: 16 },
+  title: { fontSize: 28, fontWeight: 'bold', color: Colors.text, paddingHorizontal: Spacing.lg, paddingTop: 12, marginBottom: 8 },
+  sectionSubtitle: { fontSize: 15, fontWeight: '600', color: Colors.textSecondary, paddingHorizontal: Spacing.lg, marginBottom: 12 },
+  sectionTitle: { fontSize: 18, fontWeight: 'bold', color: Colors.text, paddingHorizontal: Spacing.lg, marginBottom: 12, marginTop: 8 },
+  
+  // Meal circles section
+  mealCirclesSection: { marginBottom: 16 },
+  mealCirclesRow: { paddingHorizontal: Spacing.lg, gap: 20 },
+  mealCircleWrap: { alignItems: 'center', width: 80 },
+  mealCircleRing: { width: 72, height: 72, borderRadius: 36, borderWidth: 3, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFF' },
+  mealCircleImg: { width: 62, height: 62, borderRadius: 31 },
+  mealCirclePlaceholder: { width: 62, height: 62, borderRadius: 31, backgroundColor: Colors.border, justifyContent: 'center', alignItems: 'center' },
+  mealCircleCheck: { position: 'absolute', bottom: -2, right: -2, backgroundColor: '#FFF', borderRadius: 10 },
+  mealCircleLabel: { fontSize: 13, fontWeight: '600', color: Colors.text, marginTop: 6 },
+  mealCircleCal: { fontSize: 11, color: Colors.textSecondary },
+  
   macroCard: { marginHorizontal: Spacing.lg, backgroundColor: Colors.card, borderRadius: Radius.xl, padding: 20, marginBottom: 16 },
   calRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
   calLbl: { fontSize: 15, fontWeight: '600', color: Colors.text },
   calPct: { fontSize: 15, fontWeight: '700', color: Colors.primary },
+  
   mealCard: { marginHorizontal: Spacing.lg, backgroundColor: Colors.card, borderRadius: Radius.xl, overflow: 'hidden', marginBottom: 12 },
-  mealPhoto: { width: '100%', height: 180, borderTopLeftRadius: Radius.xl, borderTopRightRadius: Radius.xl },
   mealHeader: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
+  mealHeaderCircle: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: Colors.warning, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFF' },
+  mealHeaderCircleEaten: { borderColor: Colors.success },
+  mealHeaderImg: { width: 48, height: 48, borderRadius: 24 },
   mealInfo: { flex: 1 },
   mealTime: { fontSize: 12, color: Colors.textSecondary },
-  mealName: { fontSize: 16, fontWeight: '600', color: Colors.text, marginTop: 2 },
-  mealCals: { fontSize: 13, color: Colors.textSecondary, marginTop: 2 },
+  mealName: { fontSize: 15, fontWeight: '600', color: Colors.text, marginTop: 2 },
+  mealCals: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
   statusPill: { backgroundColor: '#FEF3C7', borderRadius: Radius.pill, paddingVertical: 4, paddingHorizontal: 10 },
   statusEaten: { backgroundColor: '#D1FAE5' },
   statusDelivered: { backgroundColor: '#DBEAFE' },
-  statusText: { fontSize: 12, fontWeight: '600', color: Colors.warning },
+  statusText: { fontSize: 11, fontWeight: '600', color: Colors.warning },
   statusEatenText: { color: Colors.success },
   statusDeliveredText: { color: '#2563EB' },
+  
   mealExpanded: { paddingHorizontal: 16, paddingBottom: 16, borderTopWidth: 1, borderTopColor: Colors.border },
-  ingSection: { marginTop: 12, marginBottom: 12 },
+  mealExpandedImg: { width: '100%', height: 180, borderRadius: Radius.lg, marginTop: 12, marginBottom: 12 },
+  ingSection: { marginBottom: 12 },
   ingTitle: { fontSize: 14, fontWeight: '700', color: Colors.text, marginBottom: 6 },
   ingItem: { fontSize: 14, color: Colors.textSecondary, lineHeight: 22 },
   allergenRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
@@ -290,9 +397,21 @@ const st = StyleSheet.create({
   eatBtnText: { color: '#FFF', fontSize: 15, fontWeight: '600' },
   skipBtn: { flex: 1, backgroundColor: '#FFF', borderRadius: Radius.lg, paddingVertical: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: Colors.border },
   skipBtnText: { color: Colors.textSecondary, fontSize: 15, fontWeight: '600' },
-  imgModalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', justifyContent: 'center', alignItems: 'center' },
-  imgModalImg: { width: SW, height: SW },
-  imgModalClose: { position: 'absolute', top: 60, right: 20 },
+  
+  // Image modal - Instagram style
+  imgModalBg: { flex: 1, backgroundColor: '#000', justifyContent: 'center' },
+  imgModalHeader: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, paddingHorizontal: 16 },
+  imgModalCloseBtn: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
+  imgModalContent: { 
+    marginHorizontal: 8,
+    borderRadius: 12,
+    overflow: 'hidden',
+    aspectRatio: 1,
+  },
+  imgModalImg: { width: '100%', height: '100%' },
+  imgModalFooter: { position: 'absolute', bottom: 60, left: 0, right: 0, alignItems: 'center' },
+  imgModalHint: { color: 'rgba(255,255,255,0.6)', fontSize: 13 },
+  
   skipOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' },
   skipContent: { backgroundColor: '#FFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24 },
   skipTitle: { fontSize: 20, fontWeight: 'bold', color: Colors.text, marginBottom: 16 },
