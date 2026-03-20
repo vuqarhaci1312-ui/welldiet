@@ -1,0 +1,169 @@
+{
+  "theme": "light",
+  "colors": {
+    "primary_accent": "#C5E84D",
+    "primary_button": "#1A2B3B",
+    "background_main": "#FFFFFF",
+    "card_background": "#F0FDF4",
+    "text_primary": "#1A2B3B",
+    "text_secondary": "#6B7280",
+    "border_color": "#E5E7EB",
+    "success": "#10B981",
+    "error": "#EF4444",
+    "warning": "#F59E0B"
+  },
+  "typography": {
+    "font_family": "System",
+    "headings": {
+      "h1": { "fontSize": 32, "fontWeight": "bold", "color": "#1A2B3B", "lineHeight": 40 },
+      "h2": { "fontSize": 24, "fontWeight": "bold", "color": "#1A2B3B", "lineHeight": 32 },
+      "h3": { "fontSize": 20, "fontWeight": "600", "color": "#1A2B3B", "lineHeight": 28 }
+    },
+    "body": {
+      "base": { "fontSize": 16, "fontWeight": "normal", "color": "#1A2B3B", "lineHeight": 24 },
+      "small": { "fontSize": 14, "fontWeight": "normal", "color": "#6B7280", "lineHeight": 20 },
+      "tiny": { "fontSize": 12, "fontWeight": "500", "color": "#6B7280", "lineHeight": 16 }
+    }
+  },
+  "visual_enhancers": {
+    "border_radius": {
+      "pill": 9999,
+      "card": 24,
+      "button": 16,
+      "input": 12,
+      "circle": 9999
+    },
+    "shadows": {
+      "sm": {
+        "shadowColor": "#000",
+        "shadowOffset": { "width": 0, "height": 1 },
+        "shadowOpacity": 0.05,
+        "shadowRadius": 2,
+        "elevation": 2
+      },
+      "md": {
+        "shadowColor": "#000",
+        "shadowOffset": { "width": 0, "height": 4 },
+        "shadowOpacity": 0.1,
+        "shadowRadius": 6,
+        "elevation": 4
+      }
+    }
+  },
+  "components": {
+    "button": "Pill-shaped or rounded rectangle (border-radius: 16-24px), background #1A2B3B (dark teal/navy), text color #C5E84D (lime green) or white, centered text, bold typography.",
+    "card": "Pill-shaped or highly rounded cards (border-radius: 24px+), background light mint (#F0FDF4) or white with subtle shadow.",
+    "progress_ring": "Circular progress rings for calories using SVG (react-native-svg) or specialized React Native component. Track color #F3F4F6, Progress color #C5E84D.",
+    "ruler_slider": "Horizontal scrolling View (ScrollView with paging or snapping) for weight/height input. Must show tick marks (short and long) with numbers. Highlight selected value in #C5E84D.",
+    "stories_circles": "Instagram-style circles at the top of the dashboard. Border color #C5E84D when unread, 64x64 or 72x72 sizes, rounded full.",
+    "inputs": "Height of 56px, background #F9FAFB, border 1px solid #E5E7EB, border-radius 12px, padding horizontal 16px."
+  },
+  "layouts": {
+    "screen": "flex: 1, backgroundColor: '#FFFFFF'",
+    "container": "paddingHorizontal: 20, paddingVertical: 16",
+    "row_between": "flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'",
+    "center": "justifyContent: 'center', alignItems: 'center'"
+  },
+  "motion": {
+    "animations": "Use React Native Animated or react-native-reanimated for smooth screen transitions, slider snapping, and progress ring filling."
+  },
+  "accessibility": {
+    "contrast": "Ensure white text on #1A2B3B has sufficient contrast. Use #C5E84D mainly for accents, highlights, or text on dark backgrounds.",
+    "test_ids": "Include testID attribute on all interactive elements (buttons, inputs) corresponding to data-testid convention."
+  },
+  "instructions_to_main_agent": [
+    "This is a React Native Expo application. DO NOT use HTML/divs, Tailwind classes, or web CSS.",
+    "Use standard React Native components: View, Text, TextInput, TouchableOpacity, ScrollView, FlatList.",
+    "Use FlashList from @shopify/flash-list for high-performance lists in Feed, Nutrition, and Fitness tabs.",
+    "For icons, exclusively use @expo/vector-icons (e.g., Ionicons, Feather). DO NOT use emojis.",
+    "Style everything strictly using StyleSheet.create().",
+    "All text MUST be in Azerbaijani language.",
+    "Match the exact design described: #FFFFFF backgrounds, #C5E84D lime green accents, #1A2B3B dark teal buttons, light mint pill-shaped cards.",
+    "Implement the 11-screen onboarding flow with Ruler/Slider interactions for body metrics.",
+    "Implement the 5 tabs: Dashboard, Nutrition, Fitness Zone, Expert Chat, Feed.",
+    "Dashboard should feature Instagram Stories-style circles at the top and Circular progress rings for calories.",
+    "Use React Navigation (@react-navigation/native, @react-navigation/bottom-tabs, @react-navigation/native-stack) for the tab and stack navigators.",
+    "Build the backend with FastAPI and MongoDB. The backend should handle mock payments and JWT auth."
+  ],
+  "UNIVERSAL GUIDELINES FOR MAIN AGENT": [
+    "No generic centered layouts; use optical alignment.",
+    "Use generous spacing: padding 16 to 24 between major sections.",
+    "All interactive and key informational elements MUST include a 'testID' attribute.",
+    "Avoid using emoji characters for icons; use @expo/vector-icons.",
+    "Component files should have .js extension and use modern ES6 syntax.",
+    "Maintain clear separation between UI components, screens, and navigation logic."
+  ],
+  "translations_az": {
+    "onboarding": {
+      "welcome": "Xoş gəlmisiniz",
+      "goal_selection": "Məqsədinizi seçin",
+      "body_metrics": "Bədən Ölçüləri",
+      "height": "Boy",
+      "weight": "Çəki",
+      "age": "Yaş",
+      "gender": "Cins",
+      "activity_level": "Aktivlik Səviyyəsi",
+      "food_preferences": "Qida Tərcihləri",
+      "loading": "Yüklənir...",
+      "plan_reveal": "Sizin Planınız",
+      "package_selection": "Paket Seçimi",
+      "continue": "Davam et",
+      "skip": "Keç"
+    },
+    "tabs": {
+      "dashboard": "İcmal",
+      "nutrition": "Qidalanma",
+      "fitness": "Fitnes",
+      "chat": "Mütəxəssis",
+      "feed": "Lent"
+    },
+    "profile": {
+      "title": "Profil",
+      "measurements": "Ölçülər",
+      "settings": "Tənzimləmələr",
+      "logout": "Çıxış"
+    },
+    "dashboard": {
+      "calories": "Kalorilər",
+      "water": "Su",
+      "steps": "Addımlar",
+      "weight": "Çəki",
+      "meals": "Yeməklər",
+      "mood": "Əhval"
+    }
+  },
+  "media": {
+    "images_url": [
+      {
+        "url": "https://images.unsplash.com/photo-1551984427-6d77a1918093?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "description": "Man doing push ups on dirt road",
+        "category": "fitness_workout"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1595078475328-1ab05d0a6a0e?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "description": "Woman in black tank top holding barbell",
+        "category": "fitness_workout"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1546069901-d5bfd2cbfb1f?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "description": "Bowl of vegetable salad",
+        "category": "healthy_meal"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1490645935967-10de6ba17061?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "description": "Poached egg with vegetables on blue plate",
+        "category": "healthy_meal"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1603775493298-e06a5f21e46c?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "description": "Man in teal suit jacket smiling",
+        "category": "avatar"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1672462478040-a5920e2c23d8?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "description": "Woman smiling and wearing a black shirt",
+        "category": "avatar"
+      }
+    ]
+  }
+}
