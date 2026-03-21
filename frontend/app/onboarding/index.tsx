@@ -100,32 +100,18 @@ export default function WelcomeScreen() {
         <View style={st.welcomeContent}>
           {/* Logo */}
           <AnimatedLogo />
-          
-          {/* Title */}
-          <Animated.View entering={FadeInDown.delay(300).springify()} style={st.titleWrap}>
-            <Text style={st.brandName}>WellDiet</Text>
-            <Text style={st.tagline}>Sağlam həyat tərzi</Text>
-          </Animated.View>
-
-          {/* Hero Text */}
-          <Animated.View entering={FadeInDown.delay(400).springify()}>
-            <Text style={st.welcomeTitle}>Transformasiyanıza{'\n'}xoş gəldiniz</Text>
-            <Text style={st.welcomeSubtitle}>
-              Fərdi qidalanma planı, fitness proqramı və psixoloji dəstək ilə sağlam həyat tərzinə başlayın
-            </Text>
-          </Animated.View>
 
           {/* Features */}
           <View style={st.featuresWrap}>
-            <FeatureItem icon="nutrition" text="Fərdi qidalanma planı" delay={500} />
-            <FeatureItem icon="fitness" text="Məşq proqramları" delay={600} />
-            <FeatureItem icon="heart" text="Psixoloji dəstək" delay={700} />
-            <FeatureItem icon="analytics" text="İrəliləyiş izləmə" delay={800} />
+            <FeatureItem icon="nutrition" text="Fərdi qidalanma planı" delay={300} />
+            <FeatureItem icon="fitness" text="Məşq proqramları" delay={400} />
+            <FeatureItem icon="heart" text="Psixoloji dəstək" delay={500} />
+            <FeatureItem icon="analytics" text="İrəliləyiş izləmə" delay={600} />
           </View>
         </View>
 
         {/* Buttons */}
-        <Animated.View entering={SlideInUp.delay(500).springify()} style={st.bottomButtons}>
+        <Animated.View entering={SlideInUp.delay(400).springify()} style={st.bottomButtons}>
           <TouchableOpacity 
             testID="register-btn" 
             style={st.primaryBtn} 
