@@ -249,7 +249,7 @@ export default function ChatScreen() {
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={st.scrollContent}>
           {/* Header */}
           <Animated.View entering={FadeInDown.delay(100)} style={st.header}>
-            <Image source={require('../../assets/images/logo-light.png')} style={st.headerLogo} resizeMode="contain" />
+            <Image source={require('../../assets/images/logo.png')} style={st.headerLogo} resizeMode="contain" />
             <Text style={st.headerTitle}>Ekspert Mərkəzi</Text>
             <Text style={st.headerSubtitle}>Peşəkar mütəxəssislər və AI köməkçisi ilə əlaqə saxlayın</Text>
           </Animated.View>
@@ -426,7 +426,7 @@ const st = StyleSheet.create({
   
   // Header
   header: { paddingHorizontal: Spacing.xl, paddingTop: 12, marginBottom: 20 },
-  headerLogo: { width: 48, height: 48, marginBottom: 12 },
+  headerLogo: { width: 40, height: 40, marginBottom: 12 },
   headerTitle: { fontSize: 28, fontWeight: '700', color: Colors.text },
   headerSubtitle: { fontSize: 15, color: Colors.textSecondary, marginTop: 6, lineHeight: 22 },
   

@@ -281,7 +281,7 @@ export default function FeedScreen() {
     <SafeAreaView style={st.container}>
       {/* Header */}
       <View style={st.header}>
-        <Image source={require('../../assets/images/logo-light.png')} style={st.headerLogo} resizeMode="contain" />
+        <Image source={require('../../assets/images/logo.png')} style={st.headerLogo} resizeMode="contain" />
         <Text style={st.headerTitle}>WellDiet</Text>
         <View style={st.headerActions}>
           <TouchableOpacity style={st.headerBtn}>
