@@ -1,28 +1,30 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, FlatList, RefreshControl, Dimensions, Modal, TextInput, Image, Platform, KeyboardAvoidingView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Dimensions, Modal, TextInput, Image, Platform, KeyboardAvoidingView, ImageBackground } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import Animated, { 
-  FadeIn, FadeInDown, FadeInUp, FadeInRight, 
-  useSharedValue, useAnimatedStyle, withSpring, withTiming,
-  interpolate, Extrapolation, runOnJS
+  FadeIn, FadeInDown, FadeInUp, FadeInRight, FadeOut,
+  useSharedValue, useAnimatedStyle, withSpring, withTiming, withSequence, withRepeat,
+  interpolate, Extrapolation, runOnJS, Easing
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import { Colors, Spacing, Radius, Shadows } from '../../src/utils/theme';
+import { BlurView } from 'expo-blur';
+import { Colors, Spacing, Radius } from '../../src/utils/theme';
 import { api } from '../../src/utils/api';
 
 const { width: SW, height: SH } = Dimensions.get('window');
 const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
 const storyData = [
-  { id: 'today', label: 'Bu gün', image: 'https://images.unsplash.com/photo-1490645935967-10de6ba17061?w=200', color: '#C5E84D', gradient: ['#C5E84D', '#A8CC2A'], content: 'Bu gün 1.340 kkal istehlak etdiniz, 6.240 addım atdınız və 3 stəkan su içdiniz.' },
-  { id: 'delivery', label: 'Çatdırılma', image: 'https://images.unsplash.com/photo-1526367790999-0150786686a2?w=200', color: '#3B82F6', gradient: ['#3B82F6', '#2563EB'], content: 'Nahar yeməyiniz yola düşdü! Çatdırılma vaxtı: 12:30' },
-  { id: 'dietitian', label: 'Dietoloq', image: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=200', color: '#10B981', gradient: ['#10B981', '#059669'], content: 'Dr. Aytən: "Bu həftə zülal hədəfinizin 85%-nə çatdınız!"' },
-  { id: 'trainer', label: 'Trener', image: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=200', color: '#F59E0B', gradient: ['#F59E0B', '#D97706'], content: 'Trener Orxan bu günün proqramını hazırladı: Yuxarı bədən gücü — 45 dəqiqə.' },
-  { id: 'tip', label: 'İpucu', image: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=200', color: '#8B5CF6', gradient: ['#8B5CF6', '#7C3AED'], content: 'Səhər yeməyini ilk 30 dəqiqə ərzində yeyin.' },
+  { id: 'today', label: 'Bu gün', subtitle: 'Xülasə', image: 'https://images.unsplash.com/photo-1490645935967-10de6ba17061?w=600', color: '#C5E84D', gradient: ['#C5E84D', '#A8CC2A'], icon: 'today', content: 'Bu gün 1.340 kkal istehlak etdiniz, 6.240 addım atdınız və 3 stəkan su içdiniz. Gün hələ bitməyib - hədəfə çatmaq üçün davam edin!' },
+  { id: 'delivery', label: 'Çatdırılma', subtitle: 'Yolda', image: 'https://images.unsplash.com/photo-1526367790999-0150786686a2?w=600', color: '#3B82F6', gradient: ['#3B82F6', '#2563EB'], icon: 'bicycle', content: 'Nahar yeməyiniz hazırlanır! Toyuq döşü quinoa salatı ilə birlikdə 12:30-da sizdə olacaq.' },
+  { id: 'dietitian', label: 'Dietoloq', subtitle: 'Yeni mesaj', image: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=600', color: '#10B981', gradient: ['#10B981', '#059669'], icon: 'person', content: 'Dr. Aytən: "Bu həftə zülal hədəfinizin 85%-nə çatdınız. Əla nəticədir! Karbohidratları azaldın."' },
+  { id: 'trainer', label: 'Trener', subtitle: 'Bugünkü məşq', image: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=600', color: '#F59E0B', gradient: ['#F59E0B', '#D97706'], icon: 'barbell', content: 'Trener Orxan sizin üçün xüsusi proqram hazırlayıb: Yuxarı bədən gücü — 45 dəqiqə. Hazırsınız?' },
+  { id: 'tip', label: 'İpucu', subtitle: 'Günlük', image: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=600', color: '#8B5CF6', gradient: ['#8B5CF6', '#7C3AED'], icon: 'bulb', content: 'Səhər yeməyini oyanandan sonra ilk 30 dəqiqə ərzində yeyin. Bu metabolizmanı aktivləşdirir.' },
+  { id: 'challenge', label: 'Çağırış', subtitle: '3 gün qalıb', image: 'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=600', color: '#EF4444', gradient: ['#EF4444', '#DC2626'], icon: 'trophy', content: '7 günlük su çağırışı! Hər gün 8 stəkan su için. Hazırda 4/7 tamamladınız. Davam edin!' },
 ];
 
 // Gradient Ring
@@ -58,36 +60,62 @@ function SmallRing({ size, progress, color }: { size: number; progress: number; 
   );
 }
 
-// Story Item with animated ring
-function StoryItem({ item, index, onPress, isLoading }: any) {
+// Modern Story Item
+function StoryItem({ item, index, onPress, isNew }: any) {
   const scale = useSharedValue(1);
+  const glowOpacity = useSharedValue(0.5);
+  
+  useEffect(() => {
+    if (isNew) {
+      glowOpacity.value = withRepeat(
+        withSequence(
+          withTiming(1, { duration: 1000 }),
+          withTiming(0.5, { duration: 1000 })
+        ),
+        -1,
+        true
+      );
+    }
+  }, [isNew]);
+
   const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  const ringSize = 72;
-  const r = (ringSize - 3) / 2;
-  const circ = 2 * Math.PI * r;
+  const glowStyle = useAnimatedStyle(() => ({ opacity: glowOpacity.value }));
 
   return (
-    <Animated.View entering={FadeInDown.delay(index * 80)}>
+    <Animated.View entering={FadeInDown.delay(index * 100).springify()}>
       <AnimatedTouchable 
         style={[st.storyItem, animStyle]} 
         onPress={() => { if (Platform.OS === 'ios') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onPress(); }}
-        onPressIn={() => { scale.value = withSpring(0.95); }}
+        onPressIn={() => { scale.value = withSpring(0.92); }}
         onPressOut={() => { scale.value = withSpring(1); }}
         activeOpacity={1}
       >
-        <View style={st.storyRingWrap}>
-          <Svg width={ringSize} height={ringSize} style={[StyleSheet.absoluteFill, { transform: [{ rotate: '-90deg' }] }]}>
+        {/* Glow effect for new stories */}
+        <Animated.View style={[st.storyGlow, { backgroundColor: item.color }, glowStyle]} />
+        
+        {/* Gradient border */}
+        <View style={st.storyBorder}>
+          <Svg width={78} height={78} style={StyleSheet.absoluteFill}>
             <Defs>
-              <LinearGradient id={`sg${index}`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <LinearGradient id={`storyGrad${index}`} x1="0%" y1="0%" x2="100%" y2="100%">
                 <Stop offset="0%" stopColor={item.gradient[0]} />
                 <Stop offset="100%" stopColor={item.gradient[1]} />
               </LinearGradient>
             </Defs>
-            <Circle cx={ringSize/2} cy={ringSize/2} r={r} stroke={`url(#sg${index})`} strokeWidth={3} fill="none" />
+            <Circle cx={39} cy={39} r={37} stroke={`url(#storyGrad${index})`} strokeWidth={2.5} fill="none" />
           </Svg>
+          
+          {/* Story image */}
           <Image source={{ uri: item.image }} style={st.storyImage} />
+          
+          {/* Icon badge */}
+          <View style={[st.storyIconBadge, { backgroundColor: item.color }]}>
+            <Ionicons name={item.icon as any} size={10} color="#FFF" />
+          </View>
         </View>
+        
         <Text style={st.storyLabel} numberOfLines={1}>{item.label}</Text>
+        <Text style={st.storySubtitle} numberOfLines={1}>{item.subtitle}</Text>
       </AnimatedTouchable>
     </Animated.View>
   );
@@ -129,7 +157,7 @@ function MoodSelector({ selected, onSelect }: { selected: string | null; onSelec
   
   return (
     <View style={st.moodRow}>
-      {moods.map((mood, i) => (
+      {moods.map((mood) => (
         <TouchableOpacity 
           key={mood.id} 
           style={[st.moodBtn, selected === mood.id && st.moodBtnActive]}
@@ -143,6 +171,105 @@ function MoodSelector({ selected, onSelect }: { selected: string | null; onSelec
         </TouchableOpacity>
       ))}
     </View>
+  );
+}
+
+// Modern Story Modal
+function StoryModal({ visible, stories, activeIndex, onClose, onNext, onPrev, progress }: any) {
+  const translateY = useSharedValue(0);
+  const story = stories[activeIndex];
+  
+  const swipeGesture = Gesture.Pan()
+    .onUpdate((e) => { if (e.translationY > 0) translateY.value = e.translationY; })
+    .onEnd((e) => {
+      if (e.translationY > 150) { translateY.value = withTiming(SH, { duration: 200 }); runOnJS(onClose)(); }
+      else translateY.value = withSpring(0);
+    });
+
+  const modalStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.value }],
+  }));
+
+  const progressStyle = useAnimatedStyle(() => ({
+    width: `${progress.value * 100}%`,
+  }));
+
+  if (!visible || !story) return null;
+
+  return (
+    <Modal visible={visible} animationType="fade" transparent statusBarTranslucent>
+      <GestureDetector gesture={swipeGesture}>
+        <Animated.View style={[st.storyModalContainer, modalStyle]}>
+          {/* Background Image */}
+          <Image source={{ uri: story.image }} style={st.storyModalBg} blurRadius={Platform.OS === 'ios' ? 30 : 10} />
+          <View style={st.storyModalOverlay} />
+          
+          {/* Content Card */}
+          <SafeAreaView style={st.storyModalSafe}>
+            {/* Progress bars */}
+            <View style={st.storyProgressContainer}>
+              {stories.map((_: any, i: number) => (
+                <View key={i} style={st.storyProgressBg}>
+                  {i < activeIndex ? (
+                    <View style={[st.storyProgressFill, { width: '100%' }]} />
+                  ) : i === activeIndex ? (
+                    <Animated.View style={[st.storyProgressFill, progressStyle]} />
+                  ) : null}
+                </View>
+              ))}
+            </View>
+
+            {/* Header */}
+            <View style={st.storyModalHeader}>
+              <View style={st.storyModalProfile}>
+                <View style={[st.storyModalAvatarRing, { borderColor: story.color }]}>
+                  <Image source={{ uri: story.image }} style={st.storyModalAvatar} />
+                </View>
+                <View>
+                  <Text style={st.storyModalName}>{story.label}</Text>
+                  <Text style={st.storyModalTime}>İndi</Text>
+                </View>
+              </View>
+              <TouchableOpacity style={st.storyModalCloseBtn} onPress={onClose}>
+                <Ionicons name="close" size={24} color="#FFF" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Tap zones */}
+            <View style={st.storyTapZones}>
+              <TouchableOpacity style={st.storyTapLeft} onPress={onPrev} activeOpacity={1} />
+              <TouchableOpacity style={st.storyTapRight} onPress={onNext} activeOpacity={1} />
+            </View>
+
+            {/* Main Content Card */}
+            <View style={st.storyContentCard}>
+              <View style={st.storyContentInner}>
+                {/* Icon */}
+                <View style={[st.storyContentIcon, { backgroundColor: story.color + '20' }]}>
+                  <Ionicons name={story.icon as any} size={32} color={story.color} />
+                </View>
+                
+                {/* Text */}
+                <Text style={st.storyContentTitle}>{story.label}</Text>
+                <Text style={st.storyContentText}>{story.content}</Text>
+                
+                {/* Action Button */}
+                <TouchableOpacity style={[st.storyActionBtn, { backgroundColor: story.color }]}>
+                  <Text style={st.storyActionText}>Ətraflı bax</Text>
+                  <Ionicons name="arrow-forward" size={18} color="#FFF" />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Swipe indicator */}
+            <View style={st.storySwipeIndicator}>
+              <View style={st.storySwipeLine} />
+              <Text style={st.storySwipeText}>Bağlamaq üçün aşağı çəkin</Text>
+            </View>
+          </SafeAreaView>
+        </Animated.View>
+      </GestureDetector>
+    </Modal>
   );
 }
 
@@ -160,7 +287,6 @@ export default function DashboardScreen() {
   const [meals, setMeals] = useState<any[]>([]);
   const [profile, setProfile] = useState<any>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [storiesLoading, setStoriesLoading] = useState(false);
   const [waterGlasses, setWaterGlasses] = useState(0);
   const [mood, setMood] = useState<string | null>(null);
   const [storyVisible, setStoryVisible] = useState(false);
@@ -170,24 +296,20 @@ export default function DashboardScreen() {
   const [weightInput, setWeightInput] = useState('');
   const storyProgress = useSharedValue(0);
   const storyTimer = useRef<any>(null);
-  const storyTranslateY = useSharedValue(0);
 
   const loadData = useCallback(async () => {
-    setStoriesLoading(true);
     try {
       const [d, m, p] = await Promise.all([api.getToday(), api.getTodayMeals(), api.getProfile()]);
       setDaily(d); setMeals(m); setProfile(p);
       setWaterGlasses(Math.floor(d.water_glasses || 0));
       setMood(d.mood || null);
     } catch {}
-    setTimeout(() => setStoriesLoading(false), 1000);
   }, []);
 
   useEffect(() => { loadData(); }, []);
   
   async function onRefresh() { 
     setRefreshing(true); 
-    setStoriesLoading(true);
     await loadData(); 
     setRefreshing(false); 
   }
@@ -206,7 +328,6 @@ export default function DashboardScreen() {
 
   function openStory(idx: number) {
     setActiveStory(idx);
-    storyTranslateY.value = 0;
     setStoryVisible(true);
     startStoryTimer();
   }
@@ -214,13 +335,13 @@ export default function DashboardScreen() {
   function startStoryTimer() {
     storyProgress.value = 0;
     if (storyTimer.current) clearTimeout(storyTimer.current);
-    storyProgress.value = withTiming(1, { duration: 6000 });
+    storyProgress.value = withTiming(1, { duration: 5000 });
     storyTimer.current = setTimeout(() => {
       if (activeStory < storyData.length - 1) {
         setActiveStory(prev => prev + 1);
         startStoryTimer();
       } else closeStory();
-    }, 6000);
+    }, 5000);
   }
 
   function closeStory() {
@@ -239,22 +360,6 @@ export default function DashboardScreen() {
     if (storyTimer.current) clearTimeout(storyTimer.current);
     if (activeStory > 0) { setActiveStory(prev => prev - 1); startStoryTimer(); }
   }
-
-  const swipeGesture = Gesture.Pan()
-    .onUpdate((e) => { if (e.translationY < 0) storyTranslateY.value = e.translationY; })
-    .onEnd((e) => {
-      if (e.translationY < -100) { storyTranslateY.value = withTiming(-SH, { duration: 200 }); runOnJS(closeStory)(); }
-      else storyTranslateY.value = withSpring(0);
-    });
-
-  const storyAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: storyTranslateY.value }],
-    opacity: interpolate(storyTranslateY.value, [-200, 0], [0.5, 1], Extrapolation.CLAMP),
-  }));
-
-  const storyProgressStyle = useAnimatedStyle(() => ({
-    width: `${storyProgress.value * 100}%`,
-  }));
 
   async function saveWeight() {
     const w = parseFloat(weightInput);
@@ -282,49 +387,15 @@ export default function DashboardScreen() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaView style={st.container}>
         {/* Story Modal */}
-        <Modal visible={storyVisible} animationType="fade" transparent>
-          <GestureDetector gesture={swipeGesture}>
-            <Animated.View style={[st.storyModal, storyAnimStyle]}>
-              <Image source={{ uri: storyData[activeStory]?.image?.replace('w=200', 'w=800') }} style={st.storyBg} resizeMode="cover" />
-              <View style={st.storyGradient} />
-              <SafeAreaView style={st.storyTop}>
-                <View style={st.storyProgressRow}>
-                  {storyData.map((_, i) => (
-                    <View key={i} style={st.storyProgressBg}>
-                      {i < activeStory ? <View style={[st.storyProgressFill, { width: '100%' }]} /> :
-                       i === activeStory ? <Animated.View style={[st.storyProgressFill, storyProgressStyle]} /> : null}
-                    </View>
-                  ))}
-                </View>
-                <View style={st.storyHeaderRow}>
-                  <View style={st.storyProfileRow}>
-                    <View style={[st.storyProfileRing, { borderColor: storyData[activeStory]?.color }]}>
-                      <Image source={{ uri: storyData[activeStory]?.image }} style={st.storyProfileImg} />
-                    </View>
-                    <View>
-                      <Text style={st.storyAuthor}>{storyData[activeStory]?.label}</Text>
-                      <Text style={st.storyTime}>6 san</Text>
-                    </View>
-                  </View>
-                  <TouchableOpacity style={st.storyCloseBtn} onPress={closeStory}>
-                    <Ionicons name="close" size={28} color="#FFF" />
-                  </TouchableOpacity>
-                </View>
-              </SafeAreaView>
-              <View style={st.storyTapZones}>
-                <TouchableOpacity style={st.storyTapLeft} onPress={prevStory} activeOpacity={1} />
-                <TouchableOpacity style={st.storyTapRight} onPress={nextStory} activeOpacity={1} />
-              </View>
-              <View style={st.storyContent}>
-                <Text style={st.storyContentText}>{storyData[activeStory]?.content}</Text>
-                <View style={st.swipeIndicator}>
-                  <Ionicons name="chevron-up" size={20} color="rgba(255,255,255,0.6)" />
-                  <Text style={st.swipeText}>Bağla</Text>
-                </View>
-              </View>
-            </Animated.View>
-          </GestureDetector>
-        </Modal>
+        <StoryModal 
+          visible={storyVisible}
+          stories={storyData}
+          activeIndex={activeStory}
+          onClose={closeStory}
+          onNext={nextStory}
+          onPrev={prevStory}
+          progress={storyProgress}
+        />
 
         {/* Weight Modal */}
         <Modal visible={weightModal} transparent animationType="slide">
@@ -380,12 +451,14 @@ export default function DashboardScreen() {
             </View>
           </Animated.View>
 
-          {/* Stories */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.storiesRow}>
-            {storyData.map((item, index) => (
-              <StoryItem key={item.id} item={item} index={index} onPress={() => openStory(index)} isLoading={storiesLoading} />
-            ))}
-          </ScrollView>
+          {/* Stories - Modern Design */}
+          <View style={st.storiesSection}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.storiesRow}>
+              {storyData.map((item, index) => (
+                <StoryItem key={item.id} item={item} index={index} onPress={() => openStory(index)} isNew={index < 3} />
+              ))}
+            </ScrollView>
+          </View>
 
           {/* Today's Summary Card */}
           <Animated.View entering={FadeInUp.delay(200).springify()} style={st.summaryCard}>
@@ -397,7 +470,6 @@ export default function DashboardScreen() {
               </View>
             </View>
             
-            {/* Main Calorie Ring */}
             <View style={st.calorieSection}>
               <View style={st.ringWrap}>
                 <GradientRing size={130} strokeWidth={12} progress={calC/calT} colors={['#C5E84D', '#10B981']} />
@@ -432,7 +504,6 @@ export default function DashboardScreen() {
               </View>
             </View>
 
-            {/* Progress bar */}
             <View style={st.calorieProgressWrap}>
               <View style={st.calorieProgressBg}>
                 <View style={[st.calorieProgressFill, { width: `${Math.min(calPercent, 100)}%` }]} />
@@ -461,7 +532,6 @@ export default function DashboardScreen() {
             {['breakfast', 'lunch', 'dinner'].map((type, idx) => {
               const meal = meals.find(m => m.type === type);
               const labels: any = { breakfast: 'Səhər', lunch: 'Nahar', dinner: 'Şam' };
-              const times: any = { breakfast: '08:00', lunch: '12:00', dinner: '19:00' };
               const isEaten = meal?.status === 'eaten';
               
               return (
@@ -548,33 +618,45 @@ const st = StyleSheet.create({
   avatarBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: Colors.primaryLight, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   avatarImg: { width: 32, height: 32 },
   
-  storiesRow: { paddingHorizontal: Spacing.xl, gap: 14, marginBottom: 20 },
-  storyItem: { alignItems: 'center', width: 74 },
-  storyRingWrap: { width: 72, height: 72, justifyContent: 'center', alignItems: 'center' },
-  storyImage: { width: 62, height: 62, borderRadius: 31, borderWidth: 3, borderColor: Colors.card },
-  storyLabel: { fontSize: 11, color: Colors.textSecondary, textAlign: 'center', marginTop: 6, fontWeight: '500' },
+  // Stories - Modern Design
+  storiesSection: { marginBottom: 20 },
+  storiesRow: { paddingHorizontal: Spacing.xl, gap: 16 },
+  storyItem: { alignItems: 'center', width: 80 },
+  storyGlow: { position: 'absolute', top: 0, left: 5, right: 5, height: 78, borderRadius: 39, opacity: 0.3 },
+  storyBorder: { width: 78, height: 78, borderRadius: 39, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
+  storyImage: { width: 68, height: 68, borderRadius: 34, borderWidth: 3, borderColor: Colors.card },
+  storyIconBadge: { position: 'absolute', bottom: 0, right: 0, width: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: Colors.card },
+  storyLabel: { fontSize: 12, fontWeight: '600', color: Colors.text, textAlign: 'center' },
+  storySubtitle: { fontSize: 10, color: Colors.textSecondary, textAlign: 'center', marginTop: 1 },
   
-  storyModal: { flex: 1, backgroundColor: '#000' },
-  storyBg: { ...StyleSheet.absoluteFillObject },
-  storyGradient: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.3)' },
-  storyTop: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, paddingHorizontal: 12, paddingTop: 8 },
-  storyProgressRow: { flexDirection: 'row', gap: 4, marginBottom: 14 },
-  storyProgressBg: { flex: 1, height: 2.5, backgroundColor: 'rgba(255,255,255,0.3)', borderRadius: 2, overflow: 'hidden' },
+  // Story Modal - Modern
+  storyModalContainer: { flex: 1, backgroundColor: '#000' },
+  storyModalBg: { ...StyleSheet.absoluteFillObject },
+  storyModalOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
+  storyModalSafe: { flex: 1, paddingHorizontal: 16 },
+  storyProgressContainer: { flexDirection: 'row', gap: 4, marginTop: 12, marginBottom: 16 },
+  storyProgressBg: { flex: 1, height: 3, backgroundColor: 'rgba(255,255,255,0.3)', borderRadius: 2, overflow: 'hidden' },
   storyProgressFill: { height: '100%', backgroundColor: '#FFF', borderRadius: 2 },
-  storyHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  storyProfileRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  storyProfileRing: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, justifyContent: 'center', alignItems: 'center' },
-  storyProfileImg: { width: 32, height: 32, borderRadius: 16 },
-  storyAuthor: { color: '#FFF', fontSize: 14, fontWeight: '600' },
-  storyTime: { color: 'rgba(255,255,255,0.7)', fontSize: 12 },
-  storyCloseBtn: { padding: 4 },
+  storyModalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  storyModalProfile: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  storyModalAvatarRing: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, padding: 2, justifyContent: 'center', alignItems: 'center' },
+  storyModalAvatar: { width: 40, height: 40, borderRadius: 20 },
+  storyModalName: { fontSize: 16, fontWeight: '700', color: '#FFF' },
+  storyModalTime: { fontSize: 12, color: 'rgba(255,255,255,0.7)' },
+  storyModalCloseBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },
   storyTapZones: { ...StyleSheet.absoluteFillObject, flexDirection: 'row', zIndex: 5 },
   storyTapLeft: { flex: 1 },
   storyTapRight: { flex: 2 },
-  storyContent: { position: 'absolute', bottom: 80, left: 20, right: 20, zIndex: 10 },
-  storyContentText: { color: '#FFF', fontSize: 17, lineHeight: 26, fontWeight: '500' },
-  swipeIndicator: { alignItems: 'center', marginTop: 24 },
-  swipeText: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 4 },
+  storyContentCard: { flex: 1, justifyContent: 'center', paddingHorizontal: 8 },
+  storyContentInner: { backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 24, padding: 28, alignItems: 'center' },
+  storyContentIcon: { width: 72, height: 72, borderRadius: 36, justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
+  storyContentTitle: { fontSize: 24, fontWeight: '700', color: Colors.text, marginBottom: 12 },
+  storyContentText: { fontSize: 16, color: Colors.textSecondary, textAlign: 'center', lineHeight: 26, marginBottom: 24 },
+  storyActionBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 14, paddingHorizontal: 28, borderRadius: 50 },
+  storyActionText: { fontSize: 16, fontWeight: '600', color: '#FFF' },
+  storySwipeIndicator: { alignItems: 'center', paddingBottom: 20 },
+  storySwipeLine: { width: 40, height: 4, backgroundColor: 'rgba(255,255,255,0.5)', borderRadius: 2, marginBottom: 8 },
+  storySwipeText: { fontSize: 12, color: 'rgba(255,255,255,0.5)' },
   
   summaryCard: { marginHorizontal: Spacing.xl, backgroundColor: Colors.card, borderRadius: Radius.xxl, padding: 20, marginBottom: 16 },
   summaryHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
