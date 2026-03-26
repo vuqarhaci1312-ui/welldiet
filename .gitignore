@@ -77,4 +77,12 @@ agenthub/agents/youtube/db
 .cache/
 
 # Mobile development
-android-sdk/ 
+android-sdk/
+frontend/.metro-cache/
+**/.metro-cache/
+
+# Local env (secrets / machine-specific)
+.env
+.env.local
+frontend/.env
+backend/.env

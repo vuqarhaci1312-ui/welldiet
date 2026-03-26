@@ -43,12 +43,12 @@ export const Colors = {
   pink: '#EC4899',
   teal: '#14B8A6',
   
-  // Gradients (as arrays for LinearGradient)
-  gradientPrimary: ['#C5E84D', '#A8CC2A'],
-  gradientSuccess: ['#10B981', '#059669'],
-  gradientBlue: ['#3B82F6', '#2563EB'],
-  gradientPurple: ['#8B5CF6', '#7C3AED'],
-  gradientOrange: ['#F59E0B', '#D97706'],
+  // Gradients (tuples for expo-linear-gradient `colors`)
+  gradientPrimary: ['#C5E84D', '#A8CC2A'] as const,
+  gradientSuccess: ['#10B981', '#059669'] as const,
+  gradientBlue: ['#3B82F6', '#2563EB'] as const,
+  gradientPurple: ['#8B5CF6', '#7C3AED'] as const,
+  gradientOrange: ['#F59E0B', '#D97706'] as const,
 };
 
 export const Spacing = {

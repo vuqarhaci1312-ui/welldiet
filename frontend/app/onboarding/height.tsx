@@ -1,115 +1,227 @@
-import { useState, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, Platform } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useState, useCallback, useRef, useLayoutEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  Dimensions,
+  Platform,
+} from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
-import Svg, { Path, Ellipse } from 'react-native-svg';
-import { Colors, Spacing, Radius } from '../../src/utils/theme';
+import { Colors, Radius } from '../../src/utils/theme';
+import { HumanSilhouette } from '../../src/components/onboarding/HumanSilhouette';
 
-const { width: SW, height: SH } = Dimensions.get('window');
-const TICK_HEIGHT = 4;
-const MIN_H = 120;
-const MAX_H = 220;
-const TOTAL_TICKS = (MAX_H - MIN_H) * 2;
-const RULER_HEIGHT = SH * 0.45;
+const { height: SH } = Dimensions.get('window');
+const CM_ROW_PX = 22;
+const MIN_H = 100;
+const MAX_H = 230;
+const CM_COUNT = MAX_H - MIN_H + 1;
+const RULER_HEIGHT = Math.min(SH * 0.5, 380);
+const MAX_SCROLL_Y = (CM_COUNT - 1) * CM_ROW_PX;
+const SNAP_AFTER_DRAG_MS = 150;
 
-function HumanSilhouette({ height: h }: { height: number }) {
-  const scale = Math.max(0.6, Math.min(1.0, (h - 140) / 60));
-  const svgH = 240 * scale;
-  return (
-    <Svg width={100} height={svgH} viewBox="0 0 100 240" fill="none">
-      <Ellipse cx="50" cy="22" rx="16" ry="19" fill="#D1D5DB" />
-      <Path d="M50 42 C30 44 22 60 22 80 L22 90 C22 95 28 96 32 92 L32 80 C32 72 38 66 50 64 C62 66 68 72 68 80 L68 92 C72 96 78 95 78 90 L78 80 C78 60 70 44 50 42Z" fill="#D1D5DB" />
-      <Path d="M34 90 L34 160 C34 166 38 168 42 168 L42 220 C42 228 58 228 58 220 L58 168 C62 168 66 166 66 160 L66 90" fill="#D1D5DB" />
-      <Path d="M42 168 L38 220 C37 228 46 228 47 220 L48 175" fill="#D1D5DB" />
-      <Path d="M58 168 L62 220 C63 228 54 228 53 220 L52 175" fill="#D1D5DB" />
-    </Svg>
-  );
+function padForViewport(svH: number) {
+  return Math.max(0, (svH - CM_ROW_PX) / 2);
+}
+
+function heightFromScrollY(y: number): number {
+  const idx = Math.max(0, Math.min(CM_COUNT - 1, Math.round(y / CM_ROW_PX)));
+  return MAX_H - idx;
+}
+
+function scrollYForHeight(h: number): number {
+  const i = MAX_H - h;
+  return Math.max(0, Math.min(MAX_SCROLL_Y, i * CM_ROW_PX));
 }
 
 export default function HeightScreen() {
   const router = useRouter();
   const [height, setHeight] = useState(175);
-  const [unit, setUnit] = useState<'cm' | 'ft'>('cm');
+  const [gender, setGender] = useState<'female' | 'male'>('male');
+  /** Skala ScrollView real hündürlüyü — padding (mərkəzdə seçim) üçün */
+  const [svH, setSvH] = useState(RULER_HEIGHT);
+  const scrollRef = useRef<ScrollView>(null);
+  const heightRef = useRef(175);
+  const lastScrollY = useRef(scrollYForHeight(175));
+  const snapAfterDragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastHaptic = useRef(175);
+
+  heightRef.current = height;
+
+  const onRulerScrollLayout = useCallback((e: { nativeEvent: { layout: { height: number } } }) => {
+    const h = e.nativeEvent.layout.height;
+    if (h > 0) {
+      setSvH(prev => (Math.abs(prev - h) < 0.5 ? prev : h));
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      AsyncStorage.getItem('onb_gender').then(g => {
+        if (cancelled) return;
+        if (g === 'female' || g === 'male') setGender(g);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, []),
+  );
+
+  const clearSnapAfterDrag = useCallback(() => {
+    if (snapAfterDragTimer.current) {
+      clearTimeout(snapAfterDragTimer.current);
+      snapAfterDragTimer.current = null;
+    }
+  }, []);
+
+  const snapToNearestCm = useCallback((y: number, animated: boolean) => {
+    const clampedY = Math.max(0, Math.min(MAX_SCROLL_Y, y));
+    const idx = Math.max(0, Math.min(CM_COUNT - 1, Math.round(clampedY / CM_ROW_PX)));
+    const snapY = idx * CM_ROW_PX;
+    const h = MAX_H - idx;
+    lastScrollY.current = snapY;
+    setHeight(h);
+    if (Math.abs(clampedY - snapY) > 0.5) {
+      scrollRef.current?.scrollTo({ y: snapY, animated });
+    }
+    if (Platform.OS === 'ios' && h !== lastHaptic.current) {
+      Haptics.selectionAsync();
+    }
+    lastHaptic.current = h;
+  }, []);
+
+  useLayoutEffect(() => {
+    const y = scrollYForHeight(heightRef.current);
+    scrollRef.current?.scrollTo({ y, animated: false });
+    lastScrollY.current = y;
+  }, [svH]);
 
   const onScroll = useCallback((e: any) => {
     const y = e.nativeEvent.contentOffset.y;
-    const val = MAX_H - y / TICK_HEIGHT / 2;
-    const rounded = Math.round(val);
-    const clamped = Math.max(MIN_H, Math.min(MAX_H, rounded));
-    setHeight(clamped);
-    if (Platform.OS === 'ios' && Math.abs(clamped - lastHaptic.current) >= 1) {
-      Haptics.selectionAsync();
-      lastHaptic.current = clamped;
+    lastScrollY.current = y;
+    const nextH = heightFromScrollY(y);
+    setHeight(nextH);
+    if (Platform.OS === 'ios' && nextH !== lastHaptic.current) {
+      lastHaptic.current = nextH;
+      void Haptics.selectionAsync();
     }
   }, []);
+
+  const onScrollEndDrag = useCallback(
+    (e: any) => {
+      clearSnapAfterDrag();
+      const vy = e.nativeEvent.velocity?.y ?? 0;
+      if (Math.abs(vy) > 0.5) return;
+      snapAfterDragTimer.current = setTimeout(() => {
+        snapAfterDragTimer.current = null;
+        snapToNearestCm(lastScrollY.current, true);
+      }, SNAP_AFTER_DRAG_MS);
+    },
+    [clearSnapAfterDrag, snapToNearestCm],
+  );
+
+  const onMomentumScrollBegin = useCallback(() => {
+    clearSnapAfterDrag();
+  }, [clearSnapAfterDrag]);
+
+  const onMomentumScrollEnd = useCallback(
+    (e: any) => {
+      clearSnapAfterDrag();
+      snapToNearestCm(e.nativeEvent.contentOffset.y, true);
+    },
+    [clearSnapAfterDrag, snapToNearestCm],
+  );
 
   async function handleNext() {
     await AsyncStorage.setItem('onb_height', String(height));
     router.push('/onboarding/goal-weight');
   }
 
-  const displayHeight = unit === 'ft' ? `${Math.floor(height / 30.48)}'${Math.round((height % 30.48) / 2.54)}"` : `${height}`;
+  const lineTop = (RULER_HEIGHT - 3) / 2;
+  /** Köhnə layoutdakı yaşıl xətt ↔ siluet boşluğuna yaxın */
+  const figureTop = RULER_HEIGHT / 2 + 6;
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity testID="height-back-btn" style={styles.backBtn} onPress={() => router.back()}>
+        <TouchableOpacity
+          testID="height-back-btn"
+          style={styles.backBtn}
+          onPress={() => {
+            if (router.canGoBack()) router.back();
+            else router.replace('/onboarding');
+          }}
+        >
           <Ionicons name="arrow-back" size={22} color={Colors.text} />
         </TouchableOpacity>
-        <View style={styles.progressBar}>
-          <View style={[styles.progressFill, { width: '37%' }]} />
-        </View>
-      </View>
-      <Text style={styles.title}>Boyunuz nə qədərdir?</Text>
-      <View style={styles.unitToggle}>
-        <TouchableOpacity style={[styles.unitBtn, unit === 'ft' && styles.unitBtnActive]} onPress={() => setUnit('ft')}>
-          <Text style={[styles.unitText, unit === 'ft' && styles.unitTextActive]}>ft</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.unitBtn, unit === 'cm' && styles.unitBtnActive]} onPress={() => setUnit('cm')}>
-          <Text style={[styles.unitText, unit === 'cm' && styles.unitTextActive]}>sm</Text>
-        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Boyum</Text>
+        <View style={styles.headerSpacer} />
       </View>
 
       <View style={styles.measureArea}>
-        {/* Ruler on left */}
         <View style={styles.rulerCol}>
-          <View style={styles.indicatorLineH} />
           <ScrollView
+            ref={scrollRef}
+            style={styles.rulerScroll}
             showsVerticalScrollIndicator={false}
+            removeClippedSubviews={false}
+            onLayout={onRulerScrollLayout}
             onScroll={onScroll}
-            scrollEventThrottle={12}
-            contentContainerStyle={{ paddingVertical: RULER_HEIGHT / 2 }}
-            contentOffset={{ x: 0, y: (MAX_H - height) * 2 * TICK_HEIGHT }}
-            snapToInterval={TICK_HEIGHT}
-            decelerationRate={0.994}
+            scrollEventThrottle={16}
+            onScrollEndDrag={onScrollEndDrag}
+            onMomentumScrollBegin={onMomentumScrollBegin}
+            onMomentumScrollEnd={onMomentumScrollEnd}
+            contentContainerStyle={{
+              paddingTop: padForViewport(svH),
+              paddingBottom: padForViewport(svH),
+            }}
+            contentOffset={{ x: 0, y: scrollYForHeight(175) }}
+            decelerationRate="normal"
+            {...(Platform.OS === 'android' ? { overScrollMode: 'never' as const } : {})}
           >
-            {Array.from({ length: TOTAL_TICKS + 1 }).map((_, i) => {
-              const val = MAX_H - i / 2;
+            {Array.from({ length: CM_COUNT }, (_, i) => {
+              const val = MAX_H - i;
               const isMajor = val % 10 === 0;
-              const isMid = val % 5 === 0 && !isMajor;
               return (
-                <View key={i} style={[styles.tickRow, { height: TICK_HEIGHT }]}>
-                  {isMajor ? <Text style={styles.tickLabelH}>{val}</Text> : <View style={{ width: 30 }} />}
-                  <View style={[styles.tickH, isMajor && styles.tickMajorH, isMid && styles.tickMidH]} />
+                <View key={val} style={[styles.tickRow, { height: CM_ROW_PX }]}>
+                  {isMajor ? (
+                    <Text
+                      style={styles.tickLabelH}
+                      {...(Platform.OS === 'android' ? { includeFontPadding: false } : {})}
+                    >
+                      {val}
+                    </Text>
+                  ) : (
+                    <View style={styles.tickLabelSpacer} />
+                  )}
+                  <View style={[styles.tickH, isMajor && styles.tickMajorH]} />
                 </View>
               );
             })}
           </ScrollView>
         </View>
 
-        {/* Value + silhouette */}
-        <View style={styles.centerArea}>
-          <View style={styles.valueBubble}>
-            <Text style={styles.valueText}>{displayHeight}</Text>
-            <Text style={styles.valueUnit}>{unit === 'cm' ? 'sm' : ''}</Text>
-          </View>
-          <View style={styles.greenLine} />
-          <View style={styles.silhouetteWrap}>
-            <HumanSilhouette height={height} />
+        <View style={styles.rightPanel}>
+          <View style={styles.rightSlot}>
+            <View style={styles.heroOverlay} pointerEvents="none">
+              <View style={styles.valueRow}>
+                <Text style={styles.heroValue}>{height}</Text>
+                <Text style={styles.heroUnit}> sm</Text>
+              </View>
+            </View>
+            <View style={[styles.greenLineRowAbs, { top: lineTop }]} pointerEvents="none">
+              <View style={styles.greenLine} />
+              <View style={styles.greenArrow} />
+            </View>
+            <View style={[styles.figureAbs, { top: figureTop, marginTop: -32 }]}>
+              <HumanSilhouette gender={gender} />
+            </View>
           </View>
         </View>
       </View>
@@ -124,32 +236,145 @@ export default function HeightScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.lg, paddingTop: 8, gap: 12 },
-  backBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.card, justifyContent: 'center', alignItems: 'center' },
-  progressBar: { flex: 1, height: 4, backgroundColor: Colors.border, borderRadius: 2 },
-  progressFill: { height: 4, backgroundColor: Colors.button, borderRadius: 2 },
-  title: { fontSize: 28, fontWeight: 'bold', color: Colors.text, textAlign: 'center', marginTop: 16 },
-  unitToggle: { flexDirection: 'row', justifyContent: 'center', marginTop: 12 },
-  unitBtn: { paddingVertical: 12, paddingHorizontal: 32, backgroundColor: Colors.card, borderRadius: Radius.pill },
-  unitBtnActive: { backgroundColor: Colors.primary },
-  unitText: { fontSize: 16, fontWeight: '600', color: Colors.textSecondary },
-  unitTextActive: { color: Colors.button },
-  measureArea: { flex: 1, flexDirection: 'row', marginTop: 8 },
-  rulerCol: { width: 90, position: 'relative' },
-  indicatorLineH: { position: 'absolute', top: '50%', left: 0, right: -20, height: 3, backgroundColor: Colors.primary, zIndex: 10 },
-  tickRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 4, gap: 4 },
-  tickLabelH: { fontSize: 13, fontWeight: '600', color: '#6B7280', width: 30, textAlign: 'right' },
-  tickH: { width: 14, height: 1, backgroundColor: '#D1D5DB' },
-  tickMajorH: { width: 28, height: 2, backgroundColor: '#6B7280' },
-  tickMidH: { width: 20, backgroundColor: '#9CA3AF' },
-  centerArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  valueBubble: { flexDirection: 'row', alignItems: 'baseline', gap: 4, marginBottom: 8 },
-  valueText: { fontSize: 56, fontWeight: 'bold', color: Colors.text },
-  valueUnit: { fontSize: 20, fontWeight: '600', color: Colors.textSecondary },
-  greenLine: { width: '100%', height: 3, backgroundColor: Colors.primary, marginBottom: 16 },
-  silhouetteWrap: { alignItems: 'center' },
-  bottom: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg },
-  nextBtn: { backgroundColor: Colors.button, borderRadius: Radius.xl, paddingVertical: 18, alignItems: 'center' },
-  nextBtnText: { color: '#FFF', fontSize: 17, fontWeight: '700' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 8,
+  },
+  backBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#ECECEC',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  headerTitle: {
+    flex: 1,
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1A1A2E',
+    textAlign: 'center',
+    letterSpacing: -0.2,
+  },
+  headerSpacer: { width: 48, height: 48 },
+  measureArea: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 8,
+    paddingRight: 16,
+    marginTop: 8,
+    minHeight: RULER_HEIGHT,
+  },
+  rulerCol: {
+    width: 168,
+    height: RULER_HEIGHT,
+    position: 'relative',
+    paddingRight: 4,
+  },
+  rulerScroll: { flex: 1 },
+  tickRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingRight: 6,
+    gap: 6,
+  },
+  tickLabelH: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#6B7280',
+    width: 44,
+    textAlign: 'right',
+    lineHeight: 18,
+  },
+  tickLabelSpacer: { width: 44 },
+  tickH: { width: 12, height: 1, backgroundColor: '#E5E7EB' },
+  tickMajorH: { width: 32, height: 3, backgroundColor: '#374151' },
+  rightPanel: {
+    flex: 1,
+    height: RULER_HEIGHT,
+    minWidth: 0,
+    paddingLeft: 4,
+    overflow: 'visible',
+  },
+  /** Skala ilə eyni RULER_HEIGHT — yaşıl xətt skala viewport mərkəzinə (lineTop) düşür */
+  rightSlot: {
+    flex: 1,
+    height: RULER_HEIGHT,
+    position: 'relative',
+    overflow: 'visible',
+  },
+  heroOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    alignItems: 'center',
+    zIndex: 3,
+  },
+  valueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  greenLineRowAbs: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 3,
+    zIndex: 2,
+  },
+  figureAbs: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  heroValue: {
+    fontSize: 56,
+    fontWeight: '800',
+    color: '#1A1A2E',
+    letterSpacing: -2,
+  },
+  heroUnit: {
+    fontSize: 22,
+    fontWeight: '600',
+    color: '#9CA3AF',
+    marginLeft: 4,
+  },
+  greenLine: { flex: 1, height: 3, backgroundColor: Colors.primary, borderRadius: 1 },
+  greenArrow: {
+    width: 0,
+    height: 0,
+    borderTopWidth: 7,
+    borderBottomWidth: 7,
+    borderLeftWidth: 9,
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderLeftColor: Colors.primary,
+  },
+  bottom: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 28 },
+  nextBtn: {
+    backgroundColor: Colors.button,
+    borderRadius: Radius.lg,
+    paddingVertical: 18,
+    alignItems: 'center',
+  },
+  nextBtnText: { color: '#FFF', fontSize: 17, fontWeight: '700', letterSpacing: 0.2 },
 });

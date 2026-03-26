@@ -16,6 +16,44 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npx expo start
    ```
 
+## Müştəriyə uzaqdan göstərmə (iOS / Expo Go)
+
+Uzaqdakı müştəri **Expo Go** ilə baxacaqsa internet üzərindən işləyən link lazımdır.
+
+1. **Bir dəfə** (tunnel üçün) Expo hesabına giriş:
+   ```bash
+   npx expo login
+   ```
+2. Layihə qovluğunda tunnel ilə serveri işə sal:
+   ```bash
+   npm run start:tunnel
+   ```
+   və ya keş təmizləmə ilə:
+   ```bash
+   npm run start:tunnel:clear
+   ```
+3. Terminalda çıxan **QR kod**u və ya **link**i (`exp://...` / Expo Dev Tools) müştəriyə göndər.
+4. Müştəri **App Store**-dan **Expo Go** yükləyib QR skan etsin və ya linki Expo Go-da açsın.
+5. **Kompüterin açıq qalmalıdır** — serveri bağlayanda app müştəridə də dayanır.
+
+> Eyni Wi‑Fi-də yoxdursa adi `npm start` (LAN) çox vaxt işləmir; **`start:tunnel` mütləqdir**.
+
+### Tunnel xətası: `The "file" argument must be of type string. Received null`
+
+**1) Windows:** `ngrok.exe` paketi quraşdırılmayıbsa yaranır. Layihədə `@expo/ngrok-bin-win32-x64` artıq `package.json`-dadır — bir də işlət:
+
+```bash
+npm install
+```
+
+Əgər **Mac**-dasan və eyni xəta çıxsa: `npm i @expo/ngrok-bin-darwin-arm64` (Apple Silicon) və ya `@expo/ngrok-bin-darwin-x64` (Intel).
+
+**2) Köhnə `.env`:** Docker/cloud sətirləri (`METRO_CACHE_ROOT`, `EXPO_PACKAGER_HOSTNAME` …) — bax: **`.env.cloud.example`**.
+
+**8081 məşğul:** digər Expo prosesini bağla və ya `npx expo start --tunnel --port 8082`.
+
+---
+
 In the output, you'll find options to open the app in a
 
 - [development build](https://docs.expo.dev/develop/development-builds/introduction/)

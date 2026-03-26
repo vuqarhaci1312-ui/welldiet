@@ -1,12 +1,26 @@
 // metro.config.js
 const { getDefaultConfig } = require("expo/metro-config");
+const fs = require('fs');
 const path = require('path');
 const { FileStore } = require('metro-cache');
 
 const config = getDefaultConfig(__dirname);
 
-// Use a stable on-disk store (shared across web/android)
-const root = process.env.METRO_CACHE_ROOT || path.join(__dirname, '.metro-cache');
+// Use a stable on-disk store (shared across web/android).
+// METRO_CACHE_ROOT bəzən yalnız Docker-da mövcud olur; Windows-da yoxdursa default.
+function resolveMetroCacheRoot() {
+  const fallback = path.join(__dirname, '.metro-cache');
+  const fromEnv = process.env.METRO_CACHE_ROOT;
+  if (!fromEnv || !String(fromEnv).trim()) return fallback;
+  const resolved = path.resolve(fromEnv);
+  try {
+    if (fs.existsSync(resolved)) return resolved;
+  } catch {
+    /* ignore */
+  }
+  return fallback;
+}
+const root = resolveMetroCacheRoot();
 config.cacheStores = [
   new FileStore({ root: path.join(root, 'cache') }),
 ];

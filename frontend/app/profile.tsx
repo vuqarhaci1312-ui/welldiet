@@ -1,70 +1,43 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput, Switch, Platform, Image, RefreshControl, Dimensions, Share } from 'react-native';
-import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Alert,
+  Platform,
+  Image,
+  RefreshControl,
+  Dimensions,
+  Share,
+} from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import Animated, { FadeIn, FadeInDown, FadeInUp, useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
-import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
+import * as ImagePicker from 'expo-image-picker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { Colors, Spacing, Radius, Shadows } from '../src/utils/theme';
 import { api, clearToken } from '../src/utils/api';
+import { HelpChatBottomSheet } from '../src/components/HelpChatBottomSheet';
 
-const { width: SW } = Dimensions.get('window');
+/** Əvvəlki siyahı dizaynı: frontend/src/screens/profileScreenClassic.tsx */
+
 const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
+const PROFILE_AVATAR_KEY = 'profile_avatar_uri';
+const SW = Dimensions.get('window').width;
 
-// Progress Ring Component
-function ProgressRing({ size, strokeWidth, progress, colors }: { size: number; strokeWidth: number; progress: number; colors: string[] }) {
-  const r = (size - strokeWidth) / 2;
-  const circ = 2 * Math.PI * r;
-  const offset = circ - (Math.min(progress, 1) * circ);
-  return (
-    <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
-      <Defs>
-        <LinearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-          <Stop offset="0%" stopColor={colors[0]} />
-          <Stop offset="100%" stopColor={colors[1]} />
-        </LinearGradient>
-      </Defs>
-      <Circle cx={size/2} cy={size/2} r={r} stroke={Colors.borderLight} strokeWidth={strokeWidth} fill="none" />
-      <Circle cx={size/2} cy={size/2} r={r} stroke="url(#ringGrad)" strokeWidth={strokeWidth} fill="none" strokeDasharray={`${circ}`} strokeDashoffset={offset} strokeLinecap="round" />
-    </Svg>
-  );
-}
+/** Profil hero: brend lime gradient + tünd göy mətn/ikon (oxunaqlıq) */
+const profileIcon = { bg: '#F3F4F6', fg: '#4A4A4A' } as const;
 
-// Achievement Badge Component
-function AchievementBadge({ icon, title, desc, color, earned, delay }: any) {
-  return (
-    <Animated.View entering={FadeInUp.delay(delay).springify()} style={[st.achievementCard, !earned && st.achievementLocked]}>
-      <View style={[st.achievementIcon, { backgroundColor: earned ? color + '20' : Colors.borderLight }]}>
-        <Ionicons name={icon} size={24} color={earned ? color : Colors.textLight} />
-      </View>
-      <Text style={[st.achievementTitle, !earned && st.achievementTitleLocked]}>{title}</Text>
-      <Text style={st.achievementDesc}>{desc}</Text>
-      {earned && <View style={[st.achievementCheck, { backgroundColor: color }]}><Ionicons name="checkmark" size={10} color="#FFF" /></View>}
-    </Animated.View>
-  );
-}
-
-// Stat Card Component  
-function StatCard({ icon, value, label, color, delay }: any) {
-  return (
-    <Animated.View entering={FadeInUp.delay(delay).springify()} style={st.statCard}>
-      <View style={[st.statIcon, { backgroundColor: color + '15' }]}>
-        <Ionicons name={icon} size={20} color={color} />
-      </View>
-      <Text style={st.statValue}>{value}</Text>
-      <Text style={st.statLabel}>{label}</Text>
-    </Animated.View>
-  );
-}
-
-// Menu Item Component
-function MenuItem({ icon, title, desc, onPress, rightElement, color = Colors.text }: any) {
+function MenuItem({ icon, title, desc, onPress, rightElement, showChevron = true }: any) {
   const scale = useSharedValue(1);
   const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  
   return (
-    <AnimatedTouchable 
+    <AnimatedTouchable
       style={[st.menuItem, animStyle]}
       onPressIn={() => { scale.value = withSpring(0.98); }}
       onPressOut={() => { scale.value = withSpring(1); }}
@@ -74,36 +47,49 @@ function MenuItem({ icon, title, desc, onPress, rightElement, color = Colors.tex
       }}
       activeOpacity={1}
     >
-      <View style={[st.menuIcon, { backgroundColor: color + '15' }]}>
-        <Ionicons name={icon} size={20} color={color} />
+      <View style={st.menuIcon}>
+        <Ionicons name={icon} size={20} color={profileIcon.fg} />
       </View>
       <View style={st.menuContent}>
         <Text style={st.menuTitle}>{title}</Text>
         {desc && <Text style={st.menuDesc}>{desc}</Text>}
       </View>
-      {rightElement || <Ionicons name="chevron-forward" size={18} color={Colors.textLight} />}
+      {rightElement || (showChevron ? <Ionicons name="chevron-forward" size={18} color={profileIcon.fg} /> : null)}
     </AnimatedTouchable>
   );
 }
 
+function initialsFromName(name: string): string {
+  const p = name.trim().split(/\s+/).filter(Boolean);
+  if (!p.length) return '?';
+  if (p.length === 1) return p[0].slice(0, 2).toUpperCase();
+  return (p[0][0] + p[p.length - 1][0]).toUpperCase();
+}
+
+type ProfileTab = 'general' | 'stats';
+
 export default function ProfileScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [profile, setProfile] = useState<any>(null);
+  const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [measureModal, setMeasureModal] = useState(false);
-  const [goalModal, setGoalModal] = useState(false);
-  const [bel, setBel] = useState('');
-  const [sine, setSine] = useState('');
-  const [kalca, setKalca] = useState('');
-  const [notifEnabled, setNotifEnabled] = useState(true);
-  const [darkMode, setDarkMode] = useState(false);
-
+  const [tab, setTab] = useState<ProfileTab>('general');
+  const [helpChatSheetVisible, setHelpChatSheetVisible] = useState(false);
   const loadData = useCallback(async () => {
-    try { const p = await api.getProfile(); setProfile(p); } catch {}
+    try {
+      const p = await api.getProfile();
+      setProfile(p);
+    } catch {}
+    try {
+      const savedAvatar = await AsyncStorage.getItem(PROFILE_AVATAR_KEY);
+      setAvatarUri(savedAvatar || null);
+    } catch {}
   }, []);
 
   useEffect(() => { loadData(); }, []);
-  
+  useFocusEffect(useCallback(() => { loadData(); }, [loadData]));
+
   async function onRefresh() {
     setRefreshing(true);
     await loadData();
@@ -113,361 +99,418 @@ export default function ProfileScreen() {
   async function handleLogout() {
     Alert.alert('Çıxış', 'Hesabınızdan çıxmaq istəyirsiniz?', [
       { text: 'Ləğv et', style: 'cancel' },
-      { text: 'Çıxış', style: 'destructive', onPress: async () => { 
+      { text: 'Çıxış', style: 'destructive', onPress: async () => {
         if (Platform.OS === 'ios') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        await clearToken(); 
-        router.replace('/onboarding'); 
+        await clearToken();
+        router.replace('/onboarding?skipVideo=1');
       }},
     ]);
   }
 
-  async function handleShare() {
-    if (Platform.OS === 'ios') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  async function handlePickAvatar() {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('İcazə lazımdır', 'Qalereyadan şəkil seçmək üçün icazə verin.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+      if (result.canceled || !result.assets?.length) return;
+      const uri = result.assets[0].uri;
+      setAvatarUri(uri);
+      await AsyncStorage.setItem(PROFILE_AVATAR_KEY, uri);
+      try { await api.updateProfile({ avatar: uri }); } catch {}
+      if (Platform.OS === 'ios') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {
+      Alert.alert('Xəta', 'Şəkil seçilmədi. Zəhmət olmasa yenidən yoxlayın.');
+    }
+  }
+
+  async function onShareProfile() {
     try {
       await Share.share({
-        message: `WellDiet ilə sağlam həyat tərzinə başladım! Referans kodum: WELL${(profile?.name || 'USER').toUpperCase().slice(0, 4)}\n\nSən də yüklə: welldiet.az`,
+        message: 'WellDiet — fərdi qidalanma və izləmə. https://welldiet.az',
       });
     } catch {}
   }
 
+  const displayName = profile?.name || 'İstifadəçi';
+  const firstName = (() => {
+    const n = profile?.name?.trim();
+    if (!n) return 'Dost';
+    return n.split(/\s+/)[0] || 'Dost';
+  })();
+  const email = profile?.email || '';
   const onb = profile?.onboarding || {};
-  const startWeight = profile?.start_weight || 0;
-  const currentWeight = profile?.current_weight || startWeight;
-  const goalWeight = profile?.goal_weight || startWeight;
-  const weightLost = Math.abs(startWeight - currentWeight);
-  const totalToLose = Math.abs(startWeight - goalWeight);
-  const progress = totalToLose > 0 ? Math.min(100, Math.round((weightLost / totalToLose) * 100)) : 0;
+  const startWeight = Number(profile?.start_weight) || 0;
+  const currentWeight = Number(profile?.current_weight) || startWeight;
+  const goalWeight = Number(profile?.goal_weight) || startWeight;
+  const weightDiff = Math.abs(startWeight - currentWeight);
+  const remainToGoal = Math.abs(currentWeight - goalWeight);
+  const inbodyScore = Number(profile?.inbody_score || onb?.inbody_score || 78);
 
-  // Achievements
-  const achievements = [
-    { icon: 'flame', title: '7 Gün Seriya', desc: 'Ardıcıl 7 gün', color: '#F59E0B', earned: true },
-    { icon: 'water', title: 'Su Ustası', desc: 'Hədəfə 30 dəfə', color: '#3B82F6', earned: true },
-    { icon: 'scale-outline', title: 'İlk 5 kq', desc: '5 kq itirildi', color: '#10B981', earned: weightLost >= 5 },
-    { icon: 'trophy', title: 'Ayın Qəhrəmanı', desc: 'Top 10%-də', color: '#8B5CF6', earned: false },
-  ];
-
-  // Stats
-  const stats = [
-    { icon: 'calendar', value: '47', label: 'Gün', color: Colors.primary },
-    { icon: 'restaurant', value: '132', label: 'Yemək', color: Colors.success },
-    { icon: 'fitness', value: '28', label: 'Məşq', color: Colors.purple },
-    { icon: 'chatbubble', value: '15', label: 'Chat', color: Colors.water },
-  ];
+  const hasImage = Boolean(avatarUri || profile?.avatar);
 
   return (
-    <SafeAreaView style={st.container}>
-      {/* Body Measurements Modal */}
-      <Modal visible={measureModal} transparent animationType="slide">
-        <View style={st.modalOverlay}>
-          <Animated.View entering={FadeInUp.springify()} style={st.modalContent}>
-            <View style={st.modalHandle} />
-            <View style={st.modalHeader}>
-              <Text style={st.modalTitle}>Bədən ölçüləri</Text>
-              <TouchableOpacity onPress={() => setMeasureModal(false)}>
-                <Ionicons name="close-circle" size={28} color={Colors.textLight} />
+    <View style={st.container}>
+      <HelpChatBottomSheet
+        visible={helpChatSheetVisible}
+        onClose={() => setHelpChatSheetVisible(false)}
+        firstName={firstName}
+      />
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.button} />}
+        contentContainerStyle={[st.scrollContent, { paddingBottom: Math.max(insets.bottom, 12) + 24 }]}
+      >
+        <LinearGradient
+          colors={Colors.gradientPrimary}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[st.hero, { paddingTop: insets.top + 10 }]}
+        >
+          <View style={st.heroTopRow}>
+            <TouchableOpacity
+              style={st.heroIconBtn}
+              onPress={() => router.back()}
+              hitSlop={12}
+            >
+              <Ionicons name="chevron-back" size={24} color={Colors.button} />
+            </TouchableOpacity>
+            <View style={st.heroTopRight}>
+              <TouchableOpacity
+                style={st.heroIconBtn}
+                onPress={() => router.push('/profile-details')}
+                hitSlop={8}
+              >
+                <Ionicons name="create-outline" size={22} color={Colors.button} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={st.heroIconBtn}
+                onPress={() => router.push('/settings')}
+                hitSlop={8}
+              >
+                <Ionicons name="settings-outline" size={22} color={Colors.button} />
               </TouchableOpacity>
             </View>
-            <View style={st.inputGroup}>
-              <Text style={st.inputLabel}>Bel (sm)</Text>
-              <TextInput style={st.inputField} value={bel} onChangeText={setBel} keyboardType="decimal-pad" placeholder="82" placeholderTextColor={Colors.textMuted} />
+          </View>
+
+          <View style={st.avatarBlock}>
+            <View style={st.avatarRing}>
+              <View style={st.avatar}>
+                {hasImage ? (
+                  <Image source={{ uri: String(avatarUri || profile?.avatar) }} style={st.avatarImage} />
+                ) : (
+                  <Text style={st.avatarInitials}>{initialsFromName(displayName)}</Text>
+                )}
+              </View>
+              <TouchableOpacity style={st.avatarPlus} onPress={handlePickAvatar} activeOpacity={0.85}>
+                <Ionicons name="add" size={18} color="#FFF" />
+              </TouchableOpacity>
             </View>
-            <View style={st.inputGroup}>
-              <Text style={st.inputLabel}>Sinə (sm)</Text>
-              <TextInput style={st.inputField} value={sine} onChangeText={setSine} keyboardType="decimal-pad" placeholder="96" placeholderTextColor={Colors.textMuted} />
-            </View>
-            <View style={st.inputGroup}>
-              <Text style={st.inputLabel}>Kalça (sm)</Text>
-              <TextInput style={st.inputField} value={kalca} onChangeText={setKalca} keyboardType="decimal-pad" placeholder="100" placeholderTextColor={Colors.textMuted} />
-            </View>
-            <TouchableOpacity style={st.saveBtn} onPress={() => { 
-              setMeasureModal(false); 
-              if (Platform.OS === 'ios') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              Alert.alert('Uğurlu', 'Ölçüləriniz qeyd olundu'); 
-            }}>
-              <Text style={st.saveBtnText}>Qeyd et</Text>
+          </View>
+
+          <Text style={st.heroName}>{displayName}</Text>
+          <View style={st.heroLevelRow}>
+            <Ionicons name="star" size={14} color={Colors.button} />
+            <Text style={st.heroLevelText}>Abunəlik yoxdur</Text>
+          </View>
+        </LinearGradient>
+
+        <View style={st.sheet}>
+          <View style={st.actionRow}>
+            <TouchableOpacity
+              style={st.addFriendsBtn}
+              onPress={() => Alert.alert('Paylaş', 'Dostunla paylaşma tezliklə əlavə ediləcək.')}
+            >
+              <Text style={st.addFriendsBtnText}>Dostunla paylaş</Text>
             </TouchableOpacity>
-          </Animated.View>
-        </View>
-      </Modal>
-
-      <ScrollView 
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
-        contentContainerStyle={st.scrollContent}
-      >
-        {/* Header */}
-        <View style={st.header}>
-          <TouchableOpacity style={st.backBtn} onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={22} color={Colors.text} />
-          </TouchableOpacity>
-          <Image source={require('../assets/images/logo.png')} style={st.headerLogo} resizeMode="contain" />
-          <TouchableOpacity style={st.settingsBtn}>
-            <Ionicons name="settings-outline" size={22} color={Colors.text} />
-          </TouchableOpacity>
-        </View>
-
-        {/* Profile Card */}
-        <Animated.View entering={FadeInDown.delay(100).springify()} style={st.profileCard}>
-          <View style={st.avatarWrap}>
-            <View style={st.avatar}>
-              <Ionicons name="person" size={36} color={Colors.button} />
-            </View>
-            <TouchableOpacity style={st.avatarEditBtn}>
-              <Ionicons name="camera" size={14} color="#FFF" />
+            <TouchableOpacity style={st.shareCircle} onPress={onShareProfile}>
+              <Ionicons name="share-outline" size={20} color={Colors.button} />
             </TouchableOpacity>
           </View>
-          <Text style={st.name}>{profile?.name || 'İstifadəçi'}</Text>
-          <Text style={st.email}>{profile?.email || ''}</Text>
-          <View style={st.badgeRow}>
-            <View style={st.premiumBadge}>
-              <Ionicons name="star" size={14} color="#FFF" />
-              <Text style={st.premiumText}>Premium</Text>
-            </View>
-            <View style={st.streakBadge}>
-              <Ionicons name="flame" size={14} color={Colors.warning} />
-              <Text style={st.streakText}>47 gün</Text>
-            </View>
-          </View>
-        </Animated.View>
 
-        {/* Weight Progress */}
-        <Animated.View entering={FadeInUp.delay(200).springify()} style={st.progressCard}>
-          <View style={st.progressHeader}>
-            <Text style={st.progressTitle}>Çəki hədəfi</Text>
-            <TouchableOpacity>
-              <Text style={st.progressLink}>Ətraflı →</Text>
+          <View style={st.tabs}>
+            <TouchableOpacity style={st.tabBtn} onPress={() => setTab('general')} activeOpacity={0.9}>
+              <Text style={[st.tabLabel, tab === 'general' && st.tabLabelActive]}>Ümumi</Text>
+              {tab === 'general' && <View style={st.tabUnderline} />}
+            </TouchableOpacity>
+            <TouchableOpacity style={st.tabBtn} onPress={() => setTab('stats')} activeOpacity={0.9}>
+              <Text style={[st.tabLabel, tab === 'stats' && st.tabLabelActive]}>Statistikalar</Text>
+              {tab === 'stats' && <View style={st.tabUnderline} />}
             </TouchableOpacity>
           </View>
-          <View style={st.progressBody}>
-            <View style={st.progressRingWrap}>
-              <ProgressRing size={100} strokeWidth={10} progress={progress / 100} colors={['#C5E84D', '#10B981']} />
-              <View style={st.progressCenter}>
-                <Text style={st.progressPercent}>{progress}%</Text>
+
+          {tab === 'general' ? (
+            <Animated.View entering={FadeInDown.duration(280)} style={st.tabPanel}>
+              <View style={st.sectionHeader}>
+                <Text style={st.sectionTitle}>Hesab</Text>
               </View>
-            </View>
-            <View style={st.progressStats}>
-              <View style={st.progressStat}>
-                <Text style={st.progressStatLabel}>Başlanğıc</Text>
-                <Text style={st.progressStatVal}>{startWeight} kq</Text>
+              <View style={st.menuSection}>
+                <MenuItem
+                  icon="call-outline"
+                  title={profile?.phone || '+994 55 688 24 79'}
+                  showChevron={false}
+                  onPress={() => Alert.alert('Telefon', profile?.phone || '+994 55 688 24 79')}
+                />
+                <MenuItem
+                  icon="mail-outline"
+                  title={email || 'user@welldiet.az'}
+                  showChevron={false}
+                  onPress={() => Alert.alert('Mail', email || 'user@welldiet.az')}
+                />
+                <MenuItem icon="person-outline" title="Şəxsi məlumatlar" onPress={() => router.push('/profile-details')} />
+                <MenuItem icon="location-outline" title="Ünvanlarım" onPress={() => router.push('/addresses')} />
               </View>
-              <View style={st.progressStatDivider} />
-              <View style={st.progressStat}>
-                <Text style={st.progressStatLabel}>Cari</Text>
-                <Text style={[st.progressStatVal, { color: Colors.success }]}>{currentWeight} kq</Text>
+
+              <TouchableOpacity
+                style={st.supportRow}
+                onPress={() => {
+                  if (Platform.OS === 'ios') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setHelpChatSheetVisible(true);
+                }}
+                activeOpacity={0.75}
+              >
+                <View style={st.supportIconBg}>
+                  <Ionicons name="chatbubbles-outline" size={22} color={Colors.button} />
+                </View>
+                <Text style={st.supportLabel}>Dəstək</Text>
+                <Ionicons name="chevron-forward" size={20} color="#C7C7CC" />
+              </TouchableOpacity>
+            </Animated.View>
+          ) : (
+            <Animated.View entering={FadeInDown.duration(280)} style={st.tabPanel}>
+              <View style={st.statsTabHeader}>
+                <Text style={st.statsTabTitle}>Statistikalarım</Text>
+                <Text style={st.statsTabSub}>Sürüşdürərək kartlar arası keçid</Text>
               </View>
-              <View style={st.progressStatDivider} />
-              <View style={st.progressStat}>
-                <Text style={st.progressStatLabel}>Hədəf</Text>
-                <Text style={[st.progressStatVal, { color: Colors.primary }]}>{goalWeight} kq</Text>
-              </View>
-            </View>
-          </View>
-          {weightLost > 0 && (
-            <View style={st.progressFooter}>
-              <Ionicons name="trending-down" size={18} color={Colors.success} />
-              <Text style={st.progressFooterText}>
-                <Text style={st.progressFooterBold}>{weightLost.toFixed(1)} kq</Text> itirildi!
-              </Text>
-            </View>
+              <ScrollView
+                horizontal
+                pagingEnabled
+                snapToInterval={SW - Spacing.xl * 2}
+                decelerationRate="fast"
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={st.statsCarouselRow}
+              >
+                <View style={[st.statsSlide, { width: SW - Spacing.xl * 2 }]}>
+                  <View style={st.statsSlideHead}>
+                    <Text style={st.statsSlideTitle}>Kilo nəzarəti</Text>
+                    <TouchableOpacity onPress={() => router.push({ pathname: '/my-stats', params: { metric: 'weight', currentWeight: String(currentWeight), startWeight: String(startWeight), goalWeight: String(goalWeight) } })}>
+                      <Text style={st.statsDetailLink}>Ətraflı</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={st.statsSlideValue}>{currentWeight.toFixed(1)} kq</Text>
+                  <Text style={st.statsSlideMeta}>Başlanğıcdan: {weightDiff.toFixed(1)} kq fərq</Text>
+                  <Text style={st.statsSlideMeta}>Hədəfə qalan: {remainToGoal.toFixed(1)} kq</Text>
+                </View>
+                <View style={[st.statsSlide, { width: SW - Spacing.xl * 2 }]}>
+                  <View style={st.statsSlideHead}>
+                    <Text style={st.statsSlideTitle}>InBody Score</Text>
+                    <TouchableOpacity onPress={() => router.push({ pathname: '/my-stats', params: { metric: 'inbody', inbodyScore: String(inbodyScore) } })}>
+                      <Text style={st.statsDetailLink}>Ətraflı</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={st.statsSlideValue}>{inbodyScore}</Text>
+                  <Text style={st.statsSlideMeta}>Bədən kompozisiya göstəricisi</Text>
+                </View>
+              </ScrollView>
+            </Animated.View>
           )}
-        </Animated.View>
 
-        {/* Stats Grid */}
-        <View style={st.statsGrid}>
-          {stats.map((stat, i) => (
-            <StatCard key={i} {...stat} delay={300 + i * 80} />
-          ))}
-        </View>
-
-        {/* Achievements */}
-        <View style={st.sectionHeader}>
-          <Text style={st.sectionTitle}>Nailiyyətlər</Text>
-          <TouchableOpacity>
-            <Text style={st.sectionLink}>Hamısı ({achievements.filter(a => a.earned).length}/{achievements.length})</Text>
+          <TouchableOpacity style={st.logoutBtn} onPress={handleLogout} activeOpacity={0.88}>
+            <Ionicons name="log-out-outline" size={22} color="#DC2626" style={st.logoutIcon} />
+            <Text style={st.logoutText}>Hesabdan çıxış</Text>
           </TouchableOpacity>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.achievementsRow}>
-          {achievements.map((ach, i) => (
-            <AchievementBadge key={i} {...ach} delay={400 + i * 100} />
-          ))}
-        </ScrollView>
-
-        {/* Body Stats */}
-        <Animated.View entering={FadeInUp.delay(500).springify()} style={st.bodyStatsCard}>
-          <View style={st.bodyStatsHeader}>
-            <Text style={st.bodyStatsTitle}>Bədən göstəriciləri</Text>
-          </View>
-          <View style={st.bodyStatsGrid}>
-            <View style={st.bodyStat}>
-              <Text style={st.bodyStatVal}>{onb.bmi || '24.2'}</Text>
-              <Text style={st.bodyStatLabel}>BMİ</Text>
-              <View style={[st.bodyStatBadge, { backgroundColor: Colors.successLight }]}>
-                <Text style={[st.bodyStatBadgeText, { color: Colors.success }]}>Normal</Text>
-              </View>
-            </View>
-            <View style={st.bodyStat}>
-              <Text style={st.bodyStatVal}>{onb.bmr || '1680'}</Text>
-              <Text style={st.bodyStatLabel}>BMR (kkal)</Text>
-            </View>
-            <View style={st.bodyStat}>
-              <Text style={st.bodyStatVal}>{onb.tdee || '2100'}</Text>
-              <Text style={st.bodyStatLabel}>TDEE (kkal)</Text>
-            </View>
-          </View>
-        </Animated.View>
-
-        {/* Menu Section */}
-        <View style={st.menuSection}>
-          <MenuItem 
-            icon="body-outline" 
-            title="Bədən ölçüləri" 
-            desc="Bel, sinə, kalça" 
-            color={Colors.purple}
-            onPress={() => setMeasureModal(true)} 
-          />
-          <MenuItem 
-            icon="card-outline" 
-            title="Abunəlik" 
-            desc="Premium — 149 AZN/ay" 
-            color={Colors.warning}
-            onPress={() => Alert.alert('Abunəlik', 'Premium üzvsünüz. Yenilənmə: 1 may 2025')} 
-          />
-          <MenuItem 
-            icon="notifications-outline" 
-            title="Bildirişlər" 
-            color={Colors.coral}
-            rightElement={<Switch value={notifEnabled} onValueChange={setNotifEnabled} trackColor={{ true: Colors.primary }} />}
-          />
-          <MenuItem 
-            icon="share-social-outline" 
-            title="Dostlara tövsiyə et" 
-            desc="Pulsuz günlər qazanın" 
-            color={Colors.water}
-            onPress={handleShare} 
-          />
-          <MenuItem 
-            icon="help-circle-outline" 
-            title="Dəstək" 
-            desc="7/24 yardım" 
-            color={Colors.success}
-            onPress={() => Alert.alert('Dəstək', 'E-poçt: support@welldiet.az\nTelefon: +994 50 123 45 67')} 
-          />
-          <MenuItem 
-            icon="information-circle-outline" 
-            title="Haqqında" 
-            desc="WellDiet v1.0.0" 
-            color={Colors.textSecondary}
-            onPress={() => Alert.alert('WellDiet', 'Versiya 1.0.0\n\n© 2025 WellDiet. Bütün hüquqlar qorunur.')} 
-          />
-        </View>
-
-        {/* Logout Button */}
-        <TouchableOpacity style={st.logoutBtn} onPress={handleLogout}>
-          <Ionicons name="log-out-outline" size={20} color={Colors.error} />
-          <Text style={st.logoutText}>Hesabdan çıxış</Text>
-        </TouchableOpacity>
-
-        <View style={{ height: 40 }} />
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const st = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  scrollContent: { paddingBottom: 20 },
-  
-  // Header
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.xl, paddingTop: 8, marginBottom: 16 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.card, justifyContent: 'center', alignItems: 'center' },
-  headerLogo: { width: 36, height: 36 },
-  settingsBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.card, justifyContent: 'center', alignItems: 'center' },
-  
-  // Profile Card
-  profileCard: { alignItems: 'center', paddingVertical: 20 },
-  avatarWrap: { position: 'relative', marginBottom: 12 },
-  avatar: { width: 88, height: 88, borderRadius: 44, backgroundColor: Colors.primaryLight, justifyContent: 'center', alignItems: 'center' },
-  avatarEditBtn: { position: 'absolute', bottom: 0, right: 0, width: 28, height: 28, borderRadius: 14, backgroundColor: Colors.button, justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: Colors.background },
-  name: { fontSize: 24, fontWeight: '700', color: Colors.text },
-  email: { fontSize: 14, color: Colors.textSecondary, marginTop: 4 },
-  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
-  premiumBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.button, borderRadius: Radius.pill, paddingVertical: 6, paddingHorizontal: 12 },
-  premiumText: { fontSize: 13, fontWeight: '600', color: '#FFF' },
-  streakBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.warningLight, borderRadius: Radius.pill, paddingVertical: 6, paddingHorizontal: 12 },
-  streakText: { fontSize: 13, fontWeight: '600', color: Colors.warning },
-  
-  // Progress Card
-  progressCard: { marginHorizontal: Spacing.xl, backgroundColor: Colors.card, borderRadius: Radius.xxl, padding: 20, marginBottom: 16, ...Shadows.sm },
-  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  progressTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
-  progressLink: { fontSize: 14, fontWeight: '600', color: Colors.primary },
-  progressBody: { flexDirection: 'row', alignItems: 'center', gap: 20 },
-  progressRingWrap: { position: 'relative', width: 100, height: 100 },
-  progressCenter: { ...StyleSheet.absoluteFillObject, justifyContent: 'center', alignItems: 'center' },
-  progressPercent: { fontSize: 24, fontWeight: '700', color: Colors.text },
-  progressStats: { flex: 1, flexDirection: 'row', justifyContent: 'space-between' },
-  progressStat: { alignItems: 'center' },
-  progressStatLabel: { fontSize: 12, color: Colors.textSecondary, marginBottom: 4 },
-  progressStatVal: { fontSize: 18, fontWeight: '700', color: Colors.text },
-  progressStatDivider: { width: 1, height: 40, backgroundColor: Colors.borderLight },
-  progressFooter: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 16, backgroundColor: Colors.successLight, borderRadius: Radius.lg, padding: 12 },
-  progressFooterText: { fontSize: 14, color: Colors.text },
-  progressFooterBold: { fontWeight: '700', color: Colors.success },
-  
-  // Stats Grid
-  statsGrid: { flexDirection: 'row', paddingHorizontal: Spacing.xl, gap: 10, marginBottom: 20 },
-  statCard: { flex: 1, backgroundColor: Colors.card, borderRadius: Radius.xl, padding: 14, alignItems: 'center', ...Shadows.xs },
-  statIcon: { width: 36, height: 36, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
-  statValue: { fontSize: 20, fontWeight: '700', color: Colors.text },
-  statLabel: { fontSize: 11, color: Colors.textSecondary, marginTop: 2 },
-  
-  // Section
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Spacing.xl, marginBottom: 12 },
-  sectionTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
-  sectionLink: { fontSize: 13, fontWeight: '600', color: Colors.primary },
-  
-  // Achievements
-  achievementsRow: { paddingHorizontal: Spacing.xl, gap: 12, marginBottom: 20 },
-  achievementCard: { width: 100, backgroundColor: Colors.card, borderRadius: Radius.xl, padding: 14, alignItems: 'center', position: 'relative', ...Shadows.xs },
-  achievementLocked: { opacity: 0.5 },
-  achievementIcon: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
-  achievementTitle: { fontSize: 12, fontWeight: '600', color: Colors.text, textAlign: 'center' },
-  achievementTitleLocked: { color: Colors.textSecondary },
-  achievementDesc: { fontSize: 10, color: Colors.textSecondary, textAlign: 'center', marginTop: 2 },
-  achievementCheck: { position: 'absolute', top: 8, right: 8, width: 18, height: 18, borderRadius: 9, justifyContent: 'center', alignItems: 'center' },
-  
-  // Body Stats Card
-  bodyStatsCard: { marginHorizontal: Spacing.xl, backgroundColor: Colors.card, borderRadius: Radius.xxl, padding: 20, marginBottom: 20, ...Shadows.sm },
-  bodyStatsHeader: { marginBottom: 16 },
-  bodyStatsTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
-  bodyStatsGrid: { flexDirection: 'row', justifyContent: 'space-between' },
-  bodyStat: { alignItems: 'center', flex: 1 },
-  bodyStatVal: { fontSize: 24, fontWeight: '700', color: Colors.text },
-  bodyStatLabel: { fontSize: 12, color: Colors.textSecondary, marginTop: 4 },
-  bodyStatBadge: { marginTop: 6, paddingVertical: 4, paddingHorizontal: 10, borderRadius: Radius.pill },
-  bodyStatBadgeText: { fontSize: 11, fontWeight: '600' },
-  
-  // Menu Section
-  menuSection: { marginHorizontal: Spacing.xl, backgroundColor: Colors.card, borderRadius: Radius.xxl, overflow: 'hidden', marginBottom: 20, ...Shadows.sm },
+  container: { flex: 1, backgroundColor: '#F0F4F8' },
+  scrollContent: { paddingBottom: 0 },
+  hero: {
+    paddingBottom: 40,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.md,
+    marginBottom: 8,
+  },
+  heroIconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(26, 43, 59, 0.12)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  heroTopRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  avatarBlock: { alignItems: 'center', marginTop: 4, marginBottom: 14 },
+  heroName: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: Colors.button,
+    textAlign: 'center',
+    paddingHorizontal: Spacing.lg,
+  },
+  heroLevelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  heroLevelText: { fontSize: 13, color: 'rgba(26, 43, 59, 0.78)', fontWeight: '600' },
+  avatarRing: { position: 'relative' },
+  avatar: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: Colors.purple,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 4,
+    borderColor: '#FFF',
+    ...Shadows.md,
+  },
+  avatarImage: { width: 100, height: 100, borderRadius: 50 },
+  avatarInitials: { fontSize: 36, fontWeight: '800', color: '#FFF' },
+  avatarPlus: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Colors.button,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 3,
+    borderColor: '#FFF',
+  },
+  sheet: {
+    backgroundColor: 'transparent',
+    paddingHorizontal: Spacing.xl,
+    paddingTop: 12,
+  },
+  actionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 18 },
+  addFriendsBtn: {
+    flex: 1,
+    maxWidth: 280,
+    paddingVertical: 12,
+    borderRadius: Radius.pill,
+    borderWidth: 2,
+    borderColor: Colors.primary,
+    alignItems: 'center',
+  },
+  addFriendsBtnText: { fontSize: 15, fontWeight: '700', color: Colors.button },
+  shareCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: Colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: Colors.card,
+  },
+  supportRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.card,
+    borderRadius: Radius.xl,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    ...Shadows.sm,
+  },
+  supportIconBg: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(197, 232, 77, 0.35)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  supportLabel: { flex: 1, fontSize: 16, fontWeight: '600', color: Colors.text },
+  tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: Colors.border, marginBottom: 16 },
+  tabBtn: { flex: 1, alignItems: 'center', paddingVertical: 12 },
+  tabLabel: { fontSize: 15, fontWeight: '600', color: Colors.textLight },
+  tabLabelActive: { color: Colors.button, fontWeight: '700' },
+  tabUnderline: {
+    position: 'absolute',
+    bottom: 0,
+    height: 3,
+    width: 48,
+    borderRadius: 2,
+    backgroundColor: Colors.primary,
+  },
+  tabPanel: { marginBottom: 8 },
+  menuSection: { backgroundColor: Colors.card, borderRadius: Radius.xxl, overflow: 'hidden', marginBottom: 16, ...Shadows.sm },
   menuItem: { flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
-  menuIcon: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 14 },
+  menuIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: profileIcon.bg,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 14,
+  },
   menuContent: { flex: 1 },
   menuTitle: { fontSize: 15, fontWeight: '600', color: Colors.text },
   menuDesc: { fontSize: 13, color: Colors.textSecondary, marginTop: 2 },
-  
-  // Logout
-  logoutBtn: { marginHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#FEF2F2', borderRadius: Radius.xl, paddingVertical: 16 },
-  logoutText: { fontSize: 16, fontWeight: '600', color: Colors.error },
-  
-  // Modal
-  modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' },
-  modalContent: { backgroundColor: Colors.card, borderTopLeftRadius: Radius.xxl, borderTopRightRadius: Radius.xxl, padding: 24, paddingBottom: 40 },
-  modalHandle: { width: 40, height: 4, backgroundColor: Colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
-  modalTitle: { fontSize: 20, fontWeight: '700', color: Colors.text },
-  inputGroup: { marginBottom: 16 },
-  inputLabel: { fontSize: 14, fontWeight: '600', color: Colors.text, marginBottom: 8 },
-  inputField: { height: 52, backgroundColor: Colors.background, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border, paddingHorizontal: 16, fontSize: 16, color: Colors.text },
-  saveBtn: { backgroundColor: Colors.button, borderRadius: Radius.xl, paddingVertical: 16, alignItems: 'center', marginTop: 8 },
-  saveBtnText: { color: '#FFF', fontSize: 17, fontWeight: '700' },
+  statsTabHeader: { marginBottom: 12, paddingHorizontal: 2 },
+  statsTabTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
+  statsTabSub: { fontSize: 13, color: Colors.textSecondary, marginTop: 4 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, marginTop: 8 },
+  sectionTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
+  statsCarouselRow: { paddingBottom: 8, marginBottom: 12 },
+  statsSlide: {
+    backgroundColor: Colors.card,
+    borderRadius: Radius.xxl,
+    padding: 18,
+    marginRight: 10,
+    ...Shadows.sm,
+  },
+  statsSlideHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  statsSlideTitle: { fontSize: 15, fontWeight: '700', color: Colors.text },
+  statsDetailLink: { fontSize: 13, color: Colors.primary, fontWeight: '700' },
+  statsSlideValue: { fontSize: 32, fontWeight: '800', color: Colors.button, marginBottom: 6 },
+  statsSlideMeta: { fontSize: 13, color: Colors.textSecondary, marginBottom: 2 },
+  logoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: Colors.card,
+    borderRadius: Radius.xxl,
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.22)',
+    ...Shadows.sm,
+  },
+  logoutIcon: { marginTop: 1 },
+  logoutText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#DC2626',
+    letterSpacing: -0.2,
+  },
 });

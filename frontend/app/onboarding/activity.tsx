@@ -27,7 +27,14 @@ export default function ActivityScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity testID="back-btn" style={styles.backBtn} onPress={() => router.back()}>
+        <TouchableOpacity
+          testID="back-btn"
+          style={styles.backBtn}
+          onPress={() => {
+            if (router.canGoBack()) router.back();
+            else router.replace('/onboarding');
+          }}
+        >
           <Ionicons name="arrow-back" size={22} color={Colors.text} />
         </TouchableOpacity>
         <View style={styles.progressBar}>
@@ -59,24 +66,37 @@ export default function ActivityScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.lg, paddingTop: 8, gap: 12 },
-  backBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.card, justifyContent: 'center', alignItems: 'center' },
-  progressBar: { flex: 1, height: 4, backgroundColor: Colors.border, borderRadius: 2 },
-  progressFill: { height: 4, backgroundColor: Colors.button, borderRadius: 2 },
-  title: { fontSize: 28, fontWeight: 'bold', color: Colors.text, paddingHorizontal: Spacing.lg, marginTop: 24, marginBottom: 16 },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 12, gap: 14 },
+  backBtn: {
+    width: 48, height: 48, borderRadius: 24, backgroundColor: '#FFFFFF',
+    justifyContent: 'center', alignItems: 'center',
+    borderWidth: 1.5, borderColor: '#ECECEC',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2,
+  },
+  progressBar: { flex: 1, height: 6, backgroundColor: '#E8E8E8', borderRadius: 3 },
+  progressFill: { height: 6, backgroundColor: Colors.button, borderRadius: 3 },
+  title: { fontSize: 28, fontWeight: '800', color: '#1A1A2E', paddingHorizontal: 24, marginTop: 28, marginBottom: 20, letterSpacing: -0.3 },
   scrollArea: { flex: 1 },
-  cards: { paddingHorizontal: Spacing.lg, gap: 10, paddingBottom: 16 },
-  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.card, borderRadius: Radius.xl, padding: 16, gap: 14 },
-  cardSelected: { backgroundColor: '#E8F5E9', borderWidth: 2, borderColor: Colors.primary },
-  iconCircle: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#FFF', justifyContent: 'center', alignItems: 'center' },
-  iconCircleSelected: { backgroundColor: '#F0FDF4' },
+  cards: { paddingHorizontal: 24, gap: 14, paddingBottom: 16 },
+  card: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#F5F5F5', borderRadius: 20,
+    padding: 18, gap: 14,
+  },
+  cardSelected: { backgroundColor: Colors.primary },
+  iconCircle: {
+    width: 48, height: 48, borderRadius: 24, backgroundColor: '#FFFFFF',
+    justifyContent: 'center', alignItems: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 1,
+  },
+  iconCircleSelected: { backgroundColor: '#FFFFFF' },
   cardContent: { flex: 1 },
-  cardLabel: { fontSize: 16, fontWeight: '600', color: Colors.text },
-  cardLabelSelected: { color: Colors.button },
-  cardDesc: { fontSize: 13, color: Colors.textSecondary, marginTop: 2 },
-  bottom: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg },
-  nextBtn: { backgroundColor: Colors.button, borderRadius: Radius.xl, paddingVertical: 18, alignItems: 'center' },
+  cardLabel: { fontSize: 16, fontWeight: '600', color: '#1A1A2E' },
+  cardLabelSelected: { color: '#1A1A2E' },
+  cardDesc: { fontSize: 13, color: '#999', marginTop: 2 },
+  bottom: { paddingHorizontal: 24, paddingBottom: 36 },
+  nextBtn: { backgroundColor: Colors.button, borderRadius: 16, paddingVertical: 20, alignItems: 'center' },
   nextBtnDisabled: { opacity: 0.4 },
-  nextBtnText: { color: '#FFF', fontSize: 17, fontWeight: '700' },
+  nextBtnText: { color: '#FFF', fontSize: 18, fontWeight: '700', letterSpacing: 0.2 },
 });

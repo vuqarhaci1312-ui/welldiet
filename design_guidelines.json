@@ -74,13 +74,13 @@
   "instructions_to_main_agent": [
     "This is a React Native Expo application. DO NOT use HTML/divs, Tailwind classes, or web CSS.",
     "Use standard React Native components: View, Text, TextInput, TouchableOpacity, ScrollView, FlatList.",
-    "Use FlashList from @shopify/flash-list for high-performance lists in Feed, Nutrition, and Fitness tabs.",
+    "Use FlashList from @shopify/flash-list for high-performance lists in Feed and Nutrition where lists are heavy.",
     "For icons, exclusively use @expo/vector-icons (e.g., Ionicons, Feather). DO NOT use emojis.",
     "Style everything strictly using StyleSheet.create().",
     "All text MUST be in Azerbaijani language.",
     "Match the exact design described: #FFFFFF backgrounds, #C5E84D lime green accents, #1A2B3B dark teal buttons, light mint pill-shaped cards.",
     "Implement the 11-screen onboarding flow with Ruler/Slider interactions for body metrics.",
-    "Implement the 5 tabs: Dashboard, Nutrition, Fitness Zone, Expert Chat, Feed.",
+    "Main tabs: Dashboard (home), Nutrition, Membership, Profile; additional routes (e.g. chat, feed) as stack/modal as implemented.",
     "Dashboard should feature Instagram Stories-style circles at the top and Circular progress rings for calories.",
     "Use React Navigation (@react-navigation/native, @react-navigation/bottom-tabs, @react-navigation/native-stack) for the tab and stack navigators.",
     "Build the backend with FastAPI and MongoDB. The backend should handle mock payments and JWT auth."
@@ -113,7 +113,7 @@
     "tabs": {
       "dashboard": "İcmal",
       "nutrition": "Qidalanma",
-      "fitness": "Fitnes",
+      "membership": "Abunəlik",
       "chat": "Mütəxəssis",
       "feed": "Lent"
     },
@@ -137,12 +137,12 @@
       {
         "url": "https://images.unsplash.com/photo-1551984427-6d77a1918093?crop=entropy&cs=srgb&fm=jpg&q=85",
         "description": "Man doing push ups on dirt road",
-        "category": "fitness_workout"
+        "category": "workout"
       },
       {
         "url": "https://images.unsplash.com/photo-1595078475328-1ab05d0a6a0e?crop=entropy&cs=srgb&fm=jpg&q=85",
         "description": "Woman in black tank top holding barbell",
-        "category": "fitness_workout"
+        "category": "workout"
       },
       {
         "url": "https://images.unsplash.com/photo-1546069901-d5bfd2cbfb1f?crop=entropy&cs=srgb&fm=jpg&q=85",

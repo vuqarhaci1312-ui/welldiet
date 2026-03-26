@@ -105,7 +105,7 @@
 user_problem_statement: |
   Build "Velldiet" - a world-class, production-ready React Native mobile application.
   Holistic health transformation platform combining personalized diet meal delivery, 
-  health coaching, fitness tracking, mental health support, and community features.
+  health coaching, nutrition tracking, mental health support, and community features.
   App must be exclusively in Azerbaijani language.
 
 backend:
@@ -144,18 +144,6 @@ backend:
       - working: true
         agent: "main"
         comment: "Meal confirmation with skip reason support added"
-
-  - task: "Fitness Plan API"
-    implemented: true
-    working: true
-    file: "/app/backend/server.py"
-    stuck_count: 0
-    priority: "medium"
-    needs_retesting: false
-    status_history:
-      - working: true
-        agent: "main"
-        comment: "Weekly workout plan seeding and retrieval working"
 
 frontend:
   - task: "Onboarding Flow (Goal/Weight/Height)"
@@ -205,18 +193,6 @@ frontend:
       - working: true
         agent: "main"
         comment: "Skip reason modal with 4 predefined options in Azerbaijani"
-
-  - task: "Fitness Zone"
-    implemented: true
-    working: true
-    file: "/app/frontend/app/(tabs)/fitness.tsx"
-    stuck_count: 0
-    priority: "medium"
-    needs_retesting: false
-    status_history:
-      - working: true
-        agent: "main"
-        comment: "Weekly workout plan, exercise list, video library preview, breathing exercise"
 
 metadata:
   created_by: "main_agent"

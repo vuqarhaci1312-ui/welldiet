@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Colors } from '../src/utils/theme';
-import { api } from '../src/utils/api';
 
 export default function Index() {
   const router = useRouter();
@@ -16,16 +15,13 @@ export default function Index() {
   async function checkAuth() {
     try {
       const token = await AsyncStorage.getItem('auth_token');
-      if (!token) {
-        router.replace('/onboarding');
+      const onbDone = await AsyncStorage.getItem('onboarding_done');
+      /** Yalnız onboarding bitib + token var → ana səhifə. Əks halda: video → qeydiyyat/onboarding axını */
+      if (token && onbDone === 'true') {
+        router.replace('/(tabs)');
         return;
       }
-      const profile = await api.getProfile();
-      if (!profile.onboarding_complete) {
-        router.replace('/onboarding/goal');
-      } else {
-        router.replace('/(tabs)');
-      }
+      router.replace('/onboarding');
     } catch {
       router.replace('/onboarding');
     } finally {
@@ -35,7 +31,12 @@ export default function Index() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.logo}>Velldiet</Text>
+      <Image
+        source={require('../assets/images/logo.png')}
+        style={styles.logoImage}
+        resizeMode="contain"
+        accessibilityLabel="WellDiet"
+      />
       <ActivityIndicator size="large" color={Colors.primary} />
     </View>
   );
@@ -43,5 +44,5 @@ export default function Index() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background, justifyContent: 'center', alignItems: 'center' },
-  logo: { fontSize: 36, fontWeight: 'bold', color: Colors.text, marginBottom: 24 },
+  logoImage: { width: 200, height: 72, marginBottom: 28 },
 });

@@ -1,6 +1,6 @@
 """
 Velldiet API Backend Tests
-Tests all API endpoints: auth, user, daily tracking, meals, fitness, chat, feed
+Tests all API endpoints: auth, user, daily tracking, meals, chat, feed
 """
 import pytest
 import requests
@@ -14,6 +14,7 @@ if not BASE_URL:
 # Test data
 TEST_PASSWORD = "TestPass123!"
 TEST_NAME = "Test User"
+TEST_PHONE = "+994501234567"
 
 @pytest.fixture(scope="module")
 def api_client():
@@ -33,7 +34,8 @@ def auth_token(api_client, test_user_email):
     response = api_client.post(f"{BASE_URL}/api/auth/register", json={
         "name": TEST_NAME,
         "email": test_user_email,
-        "password": TEST_PASSWORD
+        "password": TEST_PASSWORD,
+        "phone": TEST_PHONE,
     })
     assert response.status_code == 200, f"Registration failed: {response.text}"
     data = response.json()
@@ -66,13 +68,15 @@ class TestAuth:
         response = api_client.post(f"{BASE_URL}/api/auth/register", json={
             "name": "New User",
             "email": email,
-            "password": "Pass123!"
+            "password": "Pass123!",
+            "phone": "+994551112233",
         })
         assert response.status_code == 200
         data = response.json()
         assert "token" in data
         assert "user" in data
         assert data["user"]["email"] == email
+        assert data["user"]["phone"] == "+994551112233"
         assert data["user"]["onboarding_complete"] == False
     
     def test_register_duplicate_email(self, api_client):
@@ -81,7 +85,8 @@ class TestAuth:
         response1 = api_client.post(f"{BASE_URL}/api/auth/register", json={
             "name": TEST_NAME,
             "email": email,
-            "password": TEST_PASSWORD
+            "password": TEST_PASSWORD,
+            "phone": TEST_PHONE,
         })
         assert response1.status_code == 200
         
@@ -89,7 +94,8 @@ class TestAuth:
         response2 = api_client.post(f"{BASE_URL}/api/auth/register", json={
             "name": "Another User",
             "email": email,
-            "password": "DifferentPass123"
+            "password": "DifferentPass123",
+            "phone": "+994559998877",
         })
         assert response2.status_code == 400
         assert "artıq qeydiyyatdan keçib" in response2.json()["detail"]
@@ -259,42 +265,6 @@ class TestMeals:
         daily = daily_response.json()
         assert daily["calories_consumed"] > 0
         assert daily["meals_confirmed"] >= 1
-
-
-class TestFitness:
-    """Fitness endpoints"""
-    
-    def test_get_fitness_plan(self, api_client, auth_headers):
-        response = api_client.get(f"{BASE_URL}/api/fitness/plan", headers=auth_headers)
-        assert response.status_code == 200
-        plan = response.json()
-        assert isinstance(plan, list)
-        assert len(plan) == 7  # 7 days
-        
-        for workout in plan:
-            assert "id" in workout
-            assert "day" in workout
-            assert "type" in workout
-            assert "title" in workout
-            assert "duration" in workout
-            assert "difficulty" in workout
-            assert "calories_est" in workout
-    
-    def test_complete_workout(self, api_client, auth_headers):
-        # Get plan first
-        plan_response = api_client.get(f"{BASE_URL}/api/fitness/plan", headers=auth_headers)
-        plan = plan_response.json()
-        assert len(plan) > 0
-        
-        workout_id = plan[0]["id"]
-        response = api_client.post(f"{BASE_URL}/api/fitness/workout/complete", json={
-            "workout_id": workout_id,
-            "duration_min": 45,
-            "calories_burned": 300,
-            "rating": 4
-        }, headers=auth_headers)
-        assert response.status_code == 200
-        assert response.json()["success"] == True
 
 
 class TestChat:

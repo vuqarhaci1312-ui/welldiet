@@ -1,7 +1,7 @@
 # Velldiet - Holistik Sağlamlıq Transformasiyası Platforması
 
 ## Layihə Haqqında
-Velldiet - fərdiləşdirilmiş dietik yemək çatdırılmasını, peşəkar sağlamlıq kouçinqini, fitness izlənməsini, psixi sağlamlıq dəstəyini və icma funksiyalarını birləşdirən React Native Expo mobil tətbiq.
+Velldiet - fərdiləşdirilmiş dietik yemək çatdırılmasını, peşəkar sağlamlıq kouçinqini, psixi sağlamlıq dəstəyini və icma funksiyalarını birləşdirən React Native Expo mobil tətbiq.
 
 ## Texnoloji Stack
 - **Frontend**: React Native + Expo SDK 54, TypeScript, Expo Router v3
@@ -24,12 +24,13 @@ Velldiet - fərdiləşdirilmiş dietik yemək çatdırılmasını, peşəkar sa�
 9. Fərdi plan açıqlanması (BMI, kalori, makro)
 10. Paket seçimi (Əsas/Premium/Elite)
 
-### 5 Tab Ekranı
+### Əsas tab ekranları
 - **Ana Səhifə**: Instagram Stories dairələr, Kalori halqaları, Su izləyicisi, Addım sayğacı, Çəki qeydiyyatı, Yemək önizləmə
 - **Qidalanma**: Gündəlik yemək kartları (3 öğün), makro çubuqları, inqrediyentlər, allergen etiketlər, yemək təsdiqlənməsi
-- **Fitnes**: Həftəlik məşq planı, məşq kartları, video kitabxanası, nəfəs məşqi
-- **Ekspert Söhbəti**: 3 mütəxəssis (dietoloq, trener, psixoloq) + AI köməkçi (GPT-5.2)
-- **Lent**: Feed kartları (elanlar, sağlamlıq ipucları, reseptlər, uğur hekayələri, çağırışlar)
+- **Abunəlik**: Paketlər, promokod, status
+- **Profil**: Hesab və tənzimləmələr
+- **Ekspert / dəstək**: Dietoloq, trener, psixoloq, AI köməkçi (GPT-5.2), dəstək çatı (ayrıca marşrutlar)
+- **Lent** (əgər aktivdirsə): Feed kartları
 
 ### Profil Ekranı
 - Transformasiya yolculuğu irəliləyişi
@@ -42,7 +43,6 @@ Velldiet - fərdiləşdirilmiş dietik yemək çatdırılmasını, peşəkar sa�
 - User profile, onboarding data
 - Daily tracking: water, weight, mood, steps
 - Meals CRUD, confirm/skip
-- Fitness plan, workout completion
 - Chat messages + AI assistant
 - Feed with likes
 

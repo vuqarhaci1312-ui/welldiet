@@ -32,6 +32,7 @@ class RegisterInput(BaseModel):
     name: str
     email: str
     password: str
+    phone: str = Field(..., min_length=5, description="Telefon nömrəsi")
 
 class LoginInput(BaseModel):
     email: str
@@ -63,14 +64,9 @@ class MealConfirmInput(BaseModel):
     skip_reason: Optional[str] = None
 
 class ChatMessageInput(BaseModel):
-    expert_type: str  # "dietitian" | "trainer" | "psychologist" | "ai"
-    message: str
-
-class WorkoutCompleteInput(BaseModel):
-    workout_id: str
-    duration_min: int
-    calories_burned: int
-    rating: Optional[int] = None
+    expert_type: str  # "dietitian" | "trainer" | "psychologist" | "ai" | "support"
+    message: str = ""
+    image_uri: Optional[str] = None
 
 # --- Helpers ---
 def create_token(user_id: str, email: str):
@@ -108,6 +104,7 @@ async def register(input: RegisterInput):
         "id": user_id,
         "name": input.name,
         "email": input.email,
+        "phone": input.phone.strip(),
         "password": hashed,
         "onboarding_complete": False,
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -138,7 +135,7 @@ async def get_profile(user=Depends(get_current_user)):
 
 @api_router.put("/user/profile")
 async def update_profile(data: dict, user=Depends(get_current_user)):
-    safe_fields = ["name", "profile_image", "subscription"]
+    safe_fields = ["name", "phone", "profile_image", "subscription"]
     update = {k: v for k, v in data.items() if k in safe_fields}
     if update:
         await db.users.update_one({"id": user["id"]}, {"$set": update})
@@ -205,8 +202,6 @@ async def save_onboarding(input: OnboardingInput, user=Depends(get_current_user)
 
     # Seed today's meals
     await seed_daily_meals(user["id"], daily_calories, protein_g, carb_g, fat_g)
-    # Seed weekly workout plan
-    await seed_workout_plan(user["id"])
 
     return {**onboarding_data, "dietitian": {
         "name": "Dr. Aytən Musayeva",
@@ -367,74 +362,6 @@ async def confirm_meal(input: MealConfirmInput, user=Depends(get_current_user)):
         )
     return {"success": True}
 
-# --- Fitness ---
-async def seed_workout_plan(user_id: str):
-    existing = await db.workouts.find_one({"user_id": user_id})
-    if existing:
-        return
-    days = ["Bazar ertəsi", "Çərşənbə axşamı", "Çərşənbə", "Cümə axşamı", "Cümə", "Şənbə", "Bazar"]
-    plan = [
-        {"day": days[0], "type": "strength", "title": "Yuxarı bədən gücü", "duration": 45, "difficulty": "Orta",
-         "muscles": ["Sinə", "Çiyin", "Triceps"], "equipment": ["Hantl", "Çəkik dəzgahı"], "calories_est": 310,
-         "exercises": [
-             {"name": "Sinə basması", "sets": 4, "reps": "12,10,8,8", "weight": 15, "rest": 90},
-             {"name": "Çiyin basması", "sets": 3, "reps": "12,10,10", "weight": 10, "rest": 60},
-             {"name": "Triceps dartması", "sets": 3, "reps": "12,12,10", "weight": 8, "rest": 60},
-         ]},
-        {"day": days[1], "type": "cardio", "title": "Kardio + HIIT", "duration": 30, "difficulty": "Yüksək",
-         "muscles": ["Tam bədən"], "equipment": [], "calories_est": 280,
-         "exercises": [
-             {"name": "Qaçış", "sets": 1, "reps": "15 dəq", "weight": 0, "rest": 0},
-             {"name": "Burpi", "sets": 4, "reps": "10,10,8,8", "weight": 0, "rest": 45},
-         ]},
-        {"day": days[2], "type": "strength", "title": "Aşağı bədən gücü", "duration": 50, "difficulty": "Orta",
-         "muscles": ["Quadriceps", "Hamstring", "Baldır"], "equipment": ["Ştanq", "Hantl"], "calories_est": 350,
-         "exercises": [
-             {"name": "Squat", "sets": 4, "reps": "12,10,8,8", "weight": 40, "rest": 90},
-             {"name": "Deadlift", "sets": 4, "reps": "10,8,8,6", "weight": 50, "rest": 120},
-         ]},
-        {"day": days[3], "type": "rest", "title": "Bərpa günü", "duration": 20, "difficulty": "Yüngül",
-         "muscles": [], "equipment": [], "calories_est": 80, "exercises": []},
-        {"day": days[4], "type": "strength", "title": "Arxa + Biceps", "duration": 45, "difficulty": "Orta",
-         "muscles": ["Arxa", "Biceps", "Ön qol"], "equipment": ["Hantl", "Çəkic"], "calories_est": 300,
-         "exercises": [
-             {"name": "Zolaq çəkmə", "sets": 4, "reps": "8,8,6,6", "weight": 0, "rest": 90},
-             {"name": "Biceps qıvrılması", "sets": 3, "reps": "12,10,10", "weight": 12, "rest": 60},
-         ]},
-        {"day": days[5], "type": "cardio", "title": "Açıq havada qaçış", "duration": 40, "difficulty": "Orta",
-         "muscles": ["Tam bədən"], "equipment": [], "calories_est": 320, "exercises": []},
-        {"day": days[6], "type": "rest", "title": "Tam istirahət", "duration": 0, "difficulty": "Yox",
-         "muscles": [], "equipment": [], "calories_est": 0, "exercises": []},
-    ]
-    for i, p in enumerate(plan):
-        p["id"] = str(uuid.uuid4())
-        p["user_id"] = user_id
-        p["day_index"] = i
-        p["completed"] = False
-    await db.workouts.insert_many(plan)
-
-@api_router.get("/fitness/plan")
-async def get_fitness_plan(user=Depends(get_current_user)):
-    workouts = await db.workouts.find({"user_id": user["id"]}, {"_id": 0}).sort("day_index", 1).to_list(7)
-    if not workouts:
-        await seed_workout_plan(user["id"])
-        workouts = await db.workouts.find({"user_id": user["id"]}, {"_id": 0}).sort("day_index", 1).to_list(7)
-    return workouts
-
-@api_router.post("/fitness/workout/complete")
-async def complete_workout(input: WorkoutCompleteInput, user=Depends(get_current_user)):
-    await db.workouts.update_one(
-        {"id": input.workout_id, "user_id": user["id"]},
-        {"$set": {"completed": True, "duration_actual": input.duration_min, "calories_actual": input.calories_burned, "rating": input.rating}}
-    )
-    date = today_str()
-    await db.daily_logs.update_one(
-        {"user_id": user["id"], "date": date},
-        {"$inc": {"workouts_done": 1}},
-        upsert=True
-    )
-    return {"success": True}
-
 # --- Chat ---
 @api_router.get("/chat/messages/{expert_type}")
 async def get_messages(expert_type: str, user=Depends(get_current_user)):
@@ -444,9 +371,9 @@ async def get_messages(expert_type: str, user=Depends(get_current_user)):
     if not messages:
         welcome_msgs = {
             "dietitian": "Salam! Mən Dr. Aytən Musayeva, sizin diyetoloqunuzam. Qidalanma planınız haqqında hər hansı sualınız varsa, mənə yazmaqdan çəkinməyin.",
-            "trainer": "Salam! Mən Orxan, fitness trenerinizəm. Məşq proqramınız hazırdır, birlikdə güclü olacağıq!",
+            "trainer": "Salam! Mən Orxan, şəxsi idman trenerinizəm. Hərəkət və məşq planı ilə bağlı suallarınıza kömək etməyə hazıram.",
             "psychologist": "Salam! Mən Leyla, psixoloqunuzam. Transformasiya yolculuğunuzda mən yanınızdayam. Özünüzü necə hiss etdiyinizi paylaşmaqdan çəkinməyin.",
-            "ai": "Salam! Mən Velldiet AI köməkçisiyəm. 7/24 suallarınıza cavab verməyə hazıram. Qidalanma, fitness, sağlamlıq — hər mövzuda soruşa bilərsiniz."
+            "ai": "Salam! Mən Velldiet AI köməkçisiyəm. 7/24 suallarınıza cavab verməyə hazıram. Qidalanma, idman, sağlamlıq — hər mövzuda soruşa bilərsiniz."
         }
         if expert_type in welcome_msgs:
             msg = {
@@ -464,15 +391,28 @@ async def get_messages(expert_type: str, user=Depends(get_current_user)):
 
 @api_router.post("/chat/messages")
 async def send_message(input: ChatMessageInput, user=Depends(get_current_user)):
+    prior_user_count = await db.chat_messages.count_documents({
+        "user_id": user["id"],
+        "expert_type": input.expert_type,
+        "sender": "user",
+    })
+    is_first_in_thread = prior_user_count == 0
+
+    msg_trimmed = (input.message or "").strip()
+    img = input.image_uri
+    display_text = msg_trimmed or ("Şəkil əlavə olunub." if img else "")
+
     user_msg = {
         "id": str(uuid.uuid4()),
         "user_id": user["id"],
         "expert_type": input.expert_type,
         "sender": "user",
-        "text": input.message,
+        "text": display_text,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "read": True
     }
+    if img:
+        user_msg["image_uri"] = img
     await db.chat_messages.insert_one(user_msg)
 
     if input.expert_type == "ai":
@@ -487,7 +427,8 @@ Qısa, faydalı və motivasiyaedici cavablar ver. Tibbi diaqnoz qoyma."""
 
             chat = LlmChat(api_key=api_key, session_id=f"velldiet-{user['id']}-ai", system_message=system_msg)
             chat.with_model("openai", "gpt-5.2")
-            response_text = await chat.send_message(UserMessage(text=input.message))
+            ai_user_text = msg_trimmed or display_text or "."
+            response_text = await chat.send_message(UserMessage(text=ai_user_text))
         except Exception as e:
             logging.error(f"AI chat error: {e}")
             response_text = "Hal-hazırda cavab verə bilmirəm. Zəhmət olmasa bir az sonra yenidən cəhd edin."
@@ -497,7 +438,28 @@ Qısa, faydalı və motivasiyaedici cavablar ver. Tibbi diaqnoz qoyma."""
             "trainer": "Yaxşı sual! Məşq proqramınıza baxıb ən yaxşı tövsiyəni verəcəyəm.",
             "psychologist": "Paylaşdığınız üçün təşəkkür edirəm. Bu barədə biraz düşünüb sizə geri dönəcəyəm.",
         }
-        response_text = expert_responses.get(input.expert_type, "Mesajınız alındı.")
+        if input.expert_type == "support":
+            ack_short = "Qəbul edildi."
+            ack_full_text = (
+                "Mesajınız qəbul olundu. WellDiet dəstək komandası iş saatları ərzində "
+                "sizə qısa müddətdə cavab verəcək. Təşəkkür edirik!"
+            )
+            if img and msg_trimmed:
+                response_text = (
+                    "Mesajınız və şəkliniz qəbul olundu. Dəstək komandamız tezliklə baxacaq."
+                    if is_first_in_thread
+                    else ack_short
+                )
+            elif img:
+                response_text = (
+                    "Şəkliniz qəbul olundu. Dəstək komandamız tezliklə baxacaq."
+                    if is_first_in_thread
+                    else ack_short
+                )
+            else:
+                response_text = ack_full_text if is_first_in_thread else ack_short
+        else:
+            response_text = expert_responses.get(input.expert_type, "Mesajınız alındı.")
 
     expert_msg = {
         "id": str(uuid.uuid4()),
@@ -533,7 +495,7 @@ async def seed_feed():
          "text": "380 kkal · 28q zülal · 15 dəqiqə hazırlanır. Sağlam və dadlı!", "author": "Velldiet Mətbəx",
          "bg_color": "#FFF7ED", "likes": 156, "created_at": datetime.now(timezone.utc).isoformat()},
         {"id": str(uuid.uuid4()), "type": "success_story", "title": "Nigarın hekayəsi: 3 ayda 12 kq",
-         "text": "Dietoloq, psixoloq və fitness treneri dəstəyi ilə artıq hər gün özünü güclü hiss edir.",
+         "text": "Dietoloq, psixoloq və idman treneri dəstəyi ilə artıq hər gün özünü güclü hiss edir.",
          "author": "Velldiet İcması", "bg_color": "#F0F9FF", "likes": 312, "created_at": datetime.now(timezone.utc).isoformat()},
         {"id": str(uuid.uuid4()), "type": "challenge", "title": "Bu həftənin çağırışı: 7 gün su hədəfinə çat",
          "text": "2.847 üzv bu çağırışda iştirak edir. Siz də qoşulun!", "author": "Velldiet",
@@ -555,7 +517,7 @@ async def get_experts(user=Depends(get_current_user)):
     return [
         {"id": "dietitian", "name": "Dr. Aytən Musayeva", "title": "Klinik Diyetoloq, PhD",
          "specialty": "Zülal metabolizması, idmançı dietologiyası", "online": True, "unread": 0},
-        {"id": "trainer", "name": "Orxan Həsənov", "title": "Fitness Treneri, NSCA",
+        {"id": "trainer", "name": "Orxan Həsənov", "title": "İdman treneri, NSCA",
          "specialty": "Güc məşqləri, bədən kompozisiyası", "online": True, "unread": 0},
         {"id": "psychologist", "name": "Leyla Əliyeva", "title": "Klinik Psixoloq, MA",
          "specialty": "Davranış dəyişikliyi, stress idarəetməsi", "online": False, "unread": 0},
